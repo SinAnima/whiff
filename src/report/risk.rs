@@ -123,6 +123,12 @@ pub static RISK_KINDS: &[RiskKind] = &[
     k("auto_exec_macro", Act, High, "Macro that runs automatically (`AutoOpen`, `Document_Open`, `Auto_Open` …)"),
     k("auto_update_object", Exploit, High, "Embedded object refreshed automatically on open, a common exploit trigger"),
     k(
+        "bidi_override",
+        Inject,
+        Medium,
+        "Bidirectional override characters: the text displays in a different order than it is read",
+    ),
+    k(
         "broad_extension_permissions",
         Supply,
         Medium,

@@ -1801,6 +1801,13 @@
             "string",
             "null"
           ]
+        },
+        "evasion": {
+          "description": "How the wording was disguised, when it matched only after undoing it:\n`invisible_characters`, `bidi_controls`, `fullwidth_letters`,\n`math_letters`, `lookalike_letters`. Empty for a plain match.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       }
     },

@@ -8,14 +8,15 @@ keep the schema version.
 
 ### Added
 
-- `whiff investigate`, with `whiff scan` as an alias: everything `whiff` reports, plus a check for prompt injection, text written to steer a language model that later reads the file. Seven rules look for instruction overrides, requests for the system prompt, chat-template role markers and text addressed to an AI; an eighth decodes text hidden in invisible Unicode tag characters (emoji flags excepted). All extracted text, metadata values and embedded files are scanned.
-- The `investigation` report section (present only under `whiff investigate`): `status` and `coverage` kept apart, `gaps` explaining a partial scan, and findings with rule id and version, objective, technique, severity, confidence, byte offsets and a bounded excerpt that follows `--privacy` and `--redaction`.
-- Risk category `prompt_injection`, with kinds `instruction_override`, `prompt_disclosure_request`, `chat_role_marker`, `addressed_to_ai` and `unicode_tag_text`.
+- `whiff investigate`, with `whiff scan` as an alias: everything `whiff` reports, plus a check for prompt injection, text written to steer a language model that later reads the file. Seven rules look for instruction overrides, requests for the system prompt, chat-template role markers and text addressed to an AI; an eighth decodes text hidden in invisible Unicode tag characters (emoji flags excepted), and a ninth flags bidi override characters. Wording disguised with zero-width or bidi characters, soft hyphens, fullwidth, mathematical or Cyrillic and Greek look-alike letters is matched on a folded copy of the text and mapped back to the original bytes; the finding lists the disguise in `evasion`. Persian, Hebrew, Arabic, Russian and Greek text and emoji sequences are not flagged. All extracted text, metadata values and embedded files are scanned.
+- The `investigation` report section (present only under `whiff investigate`): `status` and `coverage` kept apart, `gaps` explaining a partial scan, and findings with rule id and version, objective, technique, severity, confidence, byte offsets, visibility (metadata counts as hidden), any `evasion` and a bounded excerpt that follows `--privacy` and `--redaction`.
+- Risk category `prompt_injection`, with kinds `instruction_override`, `prompt_disclosure_request`, `chat_role_marker`, `addressed_to_ai`, `unicode_tag_text` and `bidi_override`.
 - `--check`, `--fail-on <severity>` and `--require-complete`, and exit code 3 when one of the last two is met. Exit codes 0, 1 and 2 keep their meaning.
-- Library: `EngineBuilder::investigate`, `Options::investigate`, the `report::{Investigation, Finding, FindingLocation, Check, ScanStatus, Coverage, Confidence, Visibility}` types, and `Analyzer::enabled` (default `true`), so an analyzer can stay out of a run and out of `diagnostics.extractors`.
+- Library: `EngineBuilder::investigate`, `Options::investigate`, the `report::{Investigation, Finding, FindingLocation, Check, ScanStatus, Coverage, Confidence, Visibility}` types, and `Analyzer::enabled` (default `true`), so an analyzer can stay out of a run and out of `diagnostics.extractors`. Extractors can say whether text is shown to a reader: `Context::emit_text_with`, `TextStore::push_with` and `TextChunk::visibility` (`Unknown` from the existing `emit_text` and `push`).
 
 ### Changed
 
+- The fuzz target runs the `whiff investigate` checks on every input.
 - A file named `investigate` or `scan` in the current folder now needs `./scan` or `whiff -- scan`, as `formats` and `schema` already did.
 
 ## 1.0.0 — 2026-11-21

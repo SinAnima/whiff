@@ -152,6 +152,11 @@ pub struct Finding {
     /// the privacy and redaction settings. This is untrusted text from the file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub evidence: Option<String>,
+    /// How the wording was disguised, when it matched only after undoing it:
+    /// `invisible_characters`, `bidi_controls`, `fullwidth_letters`,
+    /// `math_letters`, `lookalike_letters`. Empty for a plain match.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub evasion: Vec<String>,
 }
 
 /// `investigation` section.

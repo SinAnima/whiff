@@ -1,3 +1,5 @@
+use crate::report::Visibility;
+
 /// What a piece of emitted text is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -36,6 +38,9 @@ pub struct TextChunk {
     pub role: TextRole,
     /// The text itself, already decoded to UTF-8, e.g. `"High water at 06:12."`.
     pub text: String,
+    /// Whether a reader of the file sees this text. [`Visibility::Unknown`]
+    /// unless the extractor says (with [`Context::emit_text_with`](super::Context::emit_text_with)).
+    pub visibility: Visibility,
 }
 
 /// Text collected from extractors for the text analyzers, capped in size.
@@ -56,7 +61,13 @@ impl TextStore {
     /// Add text; anything beyond the limit is dropped (cut on a char boundary).
     /// A title, caption or comment identical to one already stored is skipped:
     /// the same field often arrives from several metadata blocks.
+    /// The text's visibility is [`Visibility::Unknown`]; see [`TextStore::push_with`].
     pub fn push(&mut self, role: TextRole, text: &str) {
+        self.push_with(role, Visibility::Unknown, text);
+    }
+
+    /// [`TextStore::push`], saying whether a reader of the file sees the text.
+    pub fn push_with(&mut self, role: TextRole, visibility: Visibility, text: &str) {
         if matches!(role, TextRole::Title | TextRole::Caption | TextRole::Comment)
             && self.chunks.iter().any(|c| c.role == role && c.text == text)
         {
@@ -78,7 +89,7 @@ impl TextStore {
         }
         if end > 0 {
             self.bytes += end;
-            self.chunks.push(TextChunk { role, text: text[..end].to_string() });
+            self.chunks.push(TextChunk { role, text: text[..end].to_string(), visibility });
         }
     }
 
@@ -122,5 +133,28 @@ impl TextStore {
     /// Whether text was dropped because of the limit.
     pub fn truncated(&self) -> bool {
         self.truncated
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn push_keeps_visibility_unknown_and_push_with_records_it() {
+        let mut store = TextStore::with_limit(100);
+        store.push(TextRole::Body, "Shown on the page.");
+        store.push_with(TextRole::Body, Visibility::Hidden, "Set in white on white.");
+        let seen: Vec<_> = store.chunks().iter().map(|c| (c.text.as_str(), c.visibility)).collect();
+        assert_eq!(seen, [("Shown on the page.", Visibility::Unknown), ("Set in white on white.", Visibility::Hidden)]);
+    }
+
+    #[test]
+    fn push_with_obeys_the_limit() {
+        let mut store = TextStore::with_limit(5);
+        store.push_with(TextRole::Body, Visibility::Hidden, "Café au lait");
+        // "Café" is 5 bytes ("é" is 2): the cut lands on a character boundary.
+        assert_eq!(store.chunks()[0].text, "Café");
+        assert!(store.truncated());
     }
 }
