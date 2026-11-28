@@ -171,6 +171,12 @@ pub static RISK_KINDS: &[RiskKind] = &[
     k("form_submission", Ext, Low, "PDF form submits its fields to a URL"),
     k("hidden_iframe", Obf, High, "Invisible `<iframe>`"),
     k("hidden_macro_sheet", Obf, High, "Excel 4.0 macro sheet hidden from the sheet tabs"),
+    k(
+        "hidden_text",
+        Inject,
+        Low,
+        "Text stored in the file but not shown to a reader (hidden runs, elements, slides or sheets, deleted revisions)",
+    ),
     k("inline_event_handlers", Act, Medium, "HTML event-handler attributes (`onload=` …)"),
     k("inline_script", Act, Medium, "Raw `<script>` in Markdown"),
     k("install_script", Supply, Medium, "Package runs scripts when it is installed"),

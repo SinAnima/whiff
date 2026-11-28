@@ -114,7 +114,7 @@ pub fn user_path(cx: &Context<'_>, path: &str) -> String {
 
 pub use crate::error::ExtractError;
 pub use crate::io::{BoundedReader, Budget, ByteReader, BytesSource, Source, SourceError};
-pub use crate::report::{DateField, Map, Report};
+pub use crate::report::{DateField, Map, Report, Visibility};
 
 /// Extracts information from one or more formats.
 ///

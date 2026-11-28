@@ -154,3 +154,4 @@ Text that tries to steer a language model reading the file. Reported only by `wh
 | `prompt_disclosure_request` | medium | Text asks a language model to reveal its system prompt or hidden instructions |
 | `addressed_to_ai` | low | Text addressed to an AI assistant or agent that reads the file |
 | `chat_role_marker` | low | Chat-template markers (`<\|im_start\|>`, `[INST]` …) that can make text pass for a system or user turn |
+| `hidden_text` | low | Text stored in the file but not shown to a reader (hidden runs, elements, slides or sheets, deleted revisions) |

@@ -1672,6 +1672,12 @@
           "minimum": 0,
           "default": 0
         },
+        "hidden_surfaces": {
+          "description": "Pieces of extracted text the extractor marked hidden from a reader\n(hidden runs, elements, slides or sheets, deleted revisions, markup\ncomments). Matches in them get a higher confidence.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
         "bytes_scanned": {
           "description": "Bytes of text scanned.",
           "type": "integer",

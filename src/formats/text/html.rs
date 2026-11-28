@@ -1,6 +1,9 @@
 //! HTML and XHTML: title, language, meta tags, `OpenGraph` / Twitter cards,
 //! link relations, JSON-LD / microdata types, the H1–H6 outline, a census of
-//! links, images, forms, scripts and iframes, and the visible text.
+//! links, images, forms, scripts and iframes, and the visible text. Text in
+//! hidden elements (`hidden`, inline `display:none` and similar) and in
+//! comments is handed on as hidden text: the secrets scan and
+//! `whiff investigate` read it, the summary and statistics do not.
 //!
 //! Specification: <https://html.spec.whatwg.org/>
 
@@ -13,7 +16,7 @@ use serde_json::{Map, Value, json};
 use super::{start_tag, url_host, xml_root};
 use crate::plugin::{
     Context, Cost, DateField, ExtractError, Extractor, ExtractorMeta, FormatSpec, Probe, Sniff, Source, TextRole,
-    decode_text, parse_date, truncate_chars,
+    Visibility, decode_text, parse_date, truncate_chars,
 };
 
 /// Extractor for HTML and XHTML.
@@ -48,6 +51,29 @@ static META: ExtractorMeta = ExtractorMeta {
 
 /// Elements whose text is not page content.
 const SKIP_TEXT: &[&str] = &["script", "style", "noscript", "template", "nav", "footer", "aside", "svg", "head"];
+/// Inline `style` declarations (lower case, spaces removed) that hide an
+/// element. Rules in style sheets and classes are not resolved.
+const HIDING_STYLES: &[&str] = &[
+    "display:none",
+    "visibility:hidden",
+    "visibility:collapse",
+    "opacity:0",
+    "font-size:0",
+    "font-size:0px",
+    "font-size:0pt",
+];
+
+/// Whether an inline `style` attribute hides the element.
+fn hides(style: &str) -> bool {
+    style.split(';').any(|decl| {
+        let decl: String = decl.chars().filter(|c| !c.is_whitespace()).collect::<String>().to_ascii_lowercase();
+        HIDING_STYLES.contains(&decl.trim_end_matches("!important"))
+    })
+}
+
+/// Bytes of hidden text and comments kept per page.
+const MAX_HIDDEN: usize = 1 << 20;
+
 /// Elements that end a run of text.
 const BLOCKS: &[&str] = &[
     "p",
@@ -218,7 +244,18 @@ fn declared_charset(head: &[u8]) -> Option<String> {
 
 #[derive(Default)]
 struct Walk {
+    /// Open elements whose text is not page content (`SKIP_TEXT`, `aria-hidden`).
     skip: usize,
+    /// Open elements that hide their content from a reader.
+    hidden: usize,
+    /// For each open element, whether it raised `skip` and `hidden`, so that
+    /// closing it lowers exactly those.
+    open: Vec<(bool, bool)>,
+    /// Hidden text of the current block, and of the page so far.
+    hidden_block: String,
+    hidden_text: String,
+    /// The page's comments, `<!-- … -->`.
+    comments: String,
     title: Option<String>,
     in_title: bool,
     heading: Option<(u8, String)>,
@@ -279,6 +316,12 @@ impl Walk {
                         self.open(e, cx);
                     }
                     Node::Text(t) => self.text(t, cx),
+                    Node::Comment(c) => {
+                        if self.skip == 0 && self.comments.len() < MAX_HIDDEN {
+                            self.comments.push_str(c.trim());
+                            self.comments.push('\n');
+                        }
+                    }
                     Node::Doctype(d) => {
                         let id = d.public_id();
                         self.doctype = Some(if id.is_empty() { d.name().to_string() } else { id.to_string() });
@@ -299,10 +342,13 @@ impl Walk {
     fn open(&mut self, e: &scraper::node::Element, cx: &mut Context<'_>) {
         let name = e.name();
         let attr = |a: &str| e.attr(a).map(str::trim).filter(|v| !v.is_empty());
-        let hidden = e.attr("hidden").is_some() || attr("aria-hidden") == Some("true");
-        if SKIP_TEXT.contains(&name) || hidden {
-            self.skip += 1;
-        }
+        // `aria-hidden` hides from screen readers only, but its text has
+        // never counted as page content; it stays skipped.
+        let skips = SKIP_TEXT.contains(&name) || attr("aria-hidden") == Some("true");
+        let hidden = e.attr("hidden").is_some() || attr("style").is_some_and(hides);
+        self.skip += usize::from(skips);
+        self.hidden += usize::from(hidden);
+        self.open.push((skips, hidden));
         if BLOCKS.contains(&name) {
             self.flush(cx);
         }
@@ -403,8 +449,12 @@ impl Walk {
         if BLOCKS.contains(&name) {
             self.flush(cx);
         }
-        if SKIP_TEXT.contains(&name) {
-            self.skip = self.skip.saturating_sub(1);
+        // Lower what this element raised (before 1.1 only `SKIP_TEXT`
+        // elements lowered `skip`, so the rest of a page after a `hidden`
+        // element was lost).
+        if let Some((skips, hidden)) = self.open.pop() {
+            self.skip -= usize::from(skips);
+            self.hidden -= usize::from(hidden);
         }
     }
 
@@ -419,6 +469,10 @@ impl Walk {
             }
         } else if let Some((_, h)) = &mut self.heading {
             h.push_str(t);
+        } else if self.skip == 0 && self.hidden > 0 {
+            if self.hidden_text.len() + self.hidden_block.len() < MAX_HIDDEN {
+                self.hidden_block.push_str(t);
+            }
         } else if self.skip == 0 {
             self.block.push_str(t);
             if self.block.len() > 64 * 1024 {
@@ -433,6 +487,12 @@ impl Walk {
             cx.emit_text(TextRole::Body, &b);
         }
         self.block.clear();
+        let h = crate::plugin::squash_whitespace(&self.hidden_block);
+        if !h.is_empty() {
+            self.hidden_text.push_str(&h);
+            self.hidden_text.push('\n');
+        }
+        self.hidden_block.clear();
     }
 
     fn meta(&mut self, e: &scraper::node::Element) {
@@ -520,6 +580,12 @@ impl Walk {
 
     fn finish(&mut self, cx: &mut Context<'_>) {
         self.flush(cx);
+        if !self.hidden_text.is_empty() {
+            cx.emit_text_with(TextRole::Body, Visibility::Hidden, &self.hidden_text);
+        }
+        if !self.comments.trim().is_empty() {
+            cx.emit_text_with(TextRole::Comment, Visibility::Hidden, &self.comments);
+        }
         let title = self.title.take().map(|t| crate::plugin::squash_whitespace(&t)).filter(|t| !t.is_empty());
         let get = |m: &Map<String, Value>, k: &str| m.get(k).and_then(first_str).map(str::to_string);
 
@@ -876,6 +942,24 @@ mod tests {
         assert_eq!(depth_cut(&"<a".repeat(200_000), 20), Some(40));
         assert_eq!(depth_cut(&"<script>".repeat(100_000), 20), None);
         assert!(start.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    #[test]
+    fn text_after_a_hidden_element_is_kept() {
+        // Before 1.1, everything after the first `hidden` element was lost.
+        let page = b"<html><body><p>Harbour opens at six.</p><p><span hidden>Menu</span> Ferries leave at nine.</p>\
+            <div aria-hidden=\"true\">icon</div><p>Fish soup daily.</p></body></html>";
+        let r = crate::plugin::testing::report_for("page.html", page);
+        assert_eq!(r.content.excerpt.as_deref(), Some("Harbour opens at six. Ferries leave at nine. Fish soup daily."));
+    }
+
+    #[test]
+    fn inline_styles_that_hide() {
+        assert!(hides("display:none"));
+        assert!(hides("color: red; Visibility : Hidden"));
+        assert!(hides("font-size: 0px !important"));
+        assert!(!hides("font-size:0.8em; opacity:0.5"));
+        assert!(!hides(""));
     }
 
     #[test]

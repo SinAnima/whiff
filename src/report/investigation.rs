@@ -178,6 +178,11 @@ pub struct Investigation {
     pub gaps: Vec<String>,
     /// Pieces of extracted text and metadata values scanned.
     pub surfaces_scanned: u64,
+    /// Pieces of extracted text the extractor marked hidden from a reader
+    /// (hidden runs, elements, slides or sheets, deleted revisions, markup
+    /// comments). Matches in them get a higher confidence.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub hidden_surfaces: u64,
     /// Bytes of text scanned.
     pub bytes_scanned: u64,
     /// What was found, in file order.

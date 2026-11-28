@@ -16,6 +16,8 @@
 //! scan, so the secrets in its evidence are redacted like the rest of the
 //! report.
 
+#[cfg(test)]
+mod coverage_tests;
 mod fold;
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -188,6 +190,13 @@ impl Analyzer for PromptInjection {
 
     fn run(&self, report: &mut Report, text: &TextStore, options: &Options) -> Result<(), ExtractError> {
         let mut scan = Scan::new(options.privacy);
+        // Text the extractor says a reader does not see: hidden runs,
+        // elements, slides and sheets, deleted revisions, comments in markup.
+        let (mut hidden, mut hidden_bytes) = (0u64, 0usize);
+        for chunk in text.chunks().iter().filter(|c| c.visibility == Visibility::Hidden) {
+            hidden += 1;
+            hidden_bytes += chunk.text.len();
+        }
         for (i, chunk) in text.chunks().iter().enumerate() {
             let surface = format!("text.{}", role_name(chunk.role));
             let visibility = match (chunk.visibility, chunk.role) {
@@ -242,6 +251,12 @@ impl Analyzer for PromptInjection {
             .sum();
 
         report.security.risks.extend(risks_for(&scan.findings, self.id()));
+        if hidden > 0 {
+            // An observation, not a finding: hidden text has many honest uses.
+            let noun = if hidden == 1 { "piece" } else { "pieces" };
+            let detail = format!("{hidden} {noun} of hidden text, {hidden_bytes} bytes");
+            report.security.risks.push(Risk::new("hidden_text", Some(detail), self.id()));
+        }
         report.investigation = Some(Investigation {
             ruleset: RULESET.to_string(),
             checks: vec![Check::PromptInjection],
@@ -249,6 +264,7 @@ impl Analyzer for PromptInjection {
             coverage,
             gaps,
             surfaces_scanned: scan.surfaces,
+            hidden_surfaces: hidden,
             bytes_scanned: scan.bytes,
             findings: scan.findings,
             embedded_findings,
@@ -327,6 +343,10 @@ impl Scan {
                 let evasion = if n < plain { Vec::new() } else { fold::tricks_in(&text[start..end]) };
                 // Disguised wording is deliberate: rarely legitimate.
                 let mut confidence = if evasion.is_empty() { rule.confidence } else { Confidence::High };
+                if visibility == Visibility::Hidden && chunk.is_some() && surface != "text.metadata" {
+                    // Wording aimed at a model, placed where a reader cannot see it.
+                    confidence = raise(confidence);
+                }
                 if quoted(text, start) {
                     // Quoted wording is more often an example than an attack.
                     confidence = lower(confidence);
@@ -459,6 +479,13 @@ fn role_name(role: TextRole) -> &'static str {
 /// Whether the match at `start` opens with a quotation mark.
 fn quoted(text: &str, start: usize) -> bool {
     text[..start].chars().next_back().is_some_and(|c| matches!(c, '"' | '\'' | '`' | '“' | '‘' | '«' | '„'))
+}
+
+fn raise(c: Confidence) -> Confidence {
+    match c {
+        Confidence::Low => Confidence::Medium,
+        Confidence::Medium | Confidence::High => Confidence::High,
+    }
 }
 
 fn lower(c: Confidence) -> Confidence {

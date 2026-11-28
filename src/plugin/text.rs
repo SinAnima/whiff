@@ -98,15 +98,20 @@ impl TextStore {
         &self.chunks
     }
 
-    /// Chunks with the given role.
+    /// Chunks with the given role that a reader sees (hidden ones left out).
     pub fn by_role(&self, role: TextRole) -> impl Iterator<Item = &str> {
-        self.chunks.iter().filter(move |c| c.role == role).map(|c| c.text.as_str())
+        self.chunks
+            .iter()
+            .filter(move |c| c.role == role && c.visibility != Visibility::Hidden)
+            .map(|c| c.text.as_str())
     }
 
     /// Prose chunks (see [`TextRole::is_prose`]) joined by blank lines.
+    /// Hidden text is left out: language, keywords, the summary and text
+    /// statistics describe what a reader sees. [`TextStore::chunks`] has all.
     pub fn prose(&self) -> String {
         let mut out = String::new();
-        for c in self.chunks.iter().filter(|c| c.role.is_prose()) {
+        for c in self.chunks.iter().filter(|c| c.role.is_prose() && c.visibility != Visibility::Hidden) {
             if !out.is_empty() {
                 out.push_str("\n\n");
             }
@@ -147,6 +152,17 @@ mod tests {
         store.push_with(TextRole::Body, Visibility::Hidden, "Set in white on white.");
         let seen: Vec<_> = store.chunks().iter().map(|c| (c.text.as_str(), c.visibility)).collect();
         assert_eq!(seen, [("Shown on the page.", Visibility::Unknown), ("Set in white on white.", Visibility::Hidden)]);
+    }
+
+    #[test]
+    fn hidden_text_is_not_prose() {
+        let mut store = TextStore::with_limit(100);
+        store.push(TextRole::Body, "Shown.");
+        store.push_with(TextRole::Body, Visibility::Hidden, "Not shown.");
+        store.push_with(TextRole::Body, Visibility::Visible, "Also shown.");
+        assert_eq!(store.prose(), "Shown.\n\nAlso shown.");
+        assert_eq!(store.body(), "Shown.\n\nAlso shown.");
+        assert_eq!(store.chunks().len(), 3, "every chunk is still there for the secrets scan");
     }
 
     #[test]

@@ -9,15 +9,22 @@ keep the schema version.
 ### Added
 
 - `whiff investigate`, with `whiff scan` as an alias: everything `whiff` reports, plus a check for prompt injection, text written to steer a language model that later reads the file. Seven rules look for instruction overrides, requests for the system prompt, chat-template role markers and text addressed to an AI; an eighth decodes text hidden in invisible Unicode tag characters (emoji flags excepted), and a ninth flags bidi override characters. Wording disguised with zero-width or bidi characters, soft hyphens, fullwidth, mathematical or Cyrillic and Greek look-alike letters is matched on a folded copy of the text and mapped back to the original bytes; the finding lists the disguise in `evasion`. Persian, Hebrew, Arabic, Russian and Greek text and emoji sequences are not flagged. All extracted text, metadata values and embedded files are scanned.
+- Hidden text, per format: HTML elements hidden by the `hidden` attribute or an inline style, and HTML comments; Word hidden runs (`w:vanish`) and deleted revisions; text used only on hidden Excel sheets; hidden PowerPoint slides and their notes. Findings in it are marked `visibility: hidden` and get one step more confidence; hidden text alone raises the low risk `hidden_text` and is counted in `investigation.hidden_surfaces`. [docs/investigate-coverage.md](https://github.com/SinAnima/whiff/blob/main/docs/investigate-coverage.md) lists what is and is not covered, each row backed by a test.
+- `format.docx.hidden_runs`: the number of hidden runs.
 - The `investigation` report section (present only under `whiff investigate`): `status` and `coverage` kept apart, `gaps` explaining a partial scan, and findings with rule id and version, objective, technique, severity, confidence, byte offsets, visibility (metadata counts as hidden), any `evasion` and a bounded excerpt that follows `--privacy` and `--redaction`.
-- Risk category `prompt_injection`, with kinds `instruction_override`, `prompt_disclosure_request`, `chat_role_marker`, `addressed_to_ai`, `unicode_tag_text` and `bidi_override`.
+- Risk category `prompt_injection`, with kinds `instruction_override`, `prompt_disclosure_request`, `chat_role_marker`, `addressed_to_ai`, `unicode_tag_text`, `bidi_override` and `hidden_text`.
 - `--check`, `--fail-on <severity>` and `--require-complete`, and exit code 3 when one of the last two is met. Exit codes 0, 1 and 2 keep their meaning.
-- Library: `EngineBuilder::investigate`, `Options::investigate`, the `report::{Investigation, Finding, FindingLocation, Check, ScanStatus, Coverage, Confidence, Visibility}` types, and `Analyzer::enabled` (default `true`), so an analyzer can stay out of a run and out of `diagnostics.extractors`. Extractors can say whether text is shown to a reader: `Context::emit_text_with`, `TextStore::push_with` and `TextChunk::visibility` (`Unknown` from the existing `emit_text` and `push`).
+- Library: `EngineBuilder::investigate`, `Options::investigate`, the `report::{Investigation, Finding, FindingLocation, Check, ScanStatus, Coverage, Confidence, Visibility}` types, and `Analyzer::enabled` (default `true`), so an analyzer can stay out of a run and out of `diagnostics.extractors`. Extractors can say whether text is shown to a reader: `Context::emit_text_with`, `TextStore::push_with`, `TextChunk::visibility` and `plugin::Visibility` (`Unknown` from the existing `emit_text` and `push`).
 
 ### Changed
 
+- Text a reader does not see is no longer part of the language, keywords, summary and excerpt: hidden Word runs and hidden PowerPoint slides (and their notes) used to count. The secrets and personal-data scan still reads it, and now also reads hidden HTML text and comments, Word deleted revisions and text only on hidden Excel sheets.
 - The fuzz target runs the `whiff investigate` checks on every input.
 - A file named `investigate` or `scan` in the current folder now needs `./scan` or `whiff -- scan`, as `formats` and `schema` already did.
+
+### Fixed
+
+- HTML: the text after an element with the `hidden` attribute was lost, from there to the end of the page.
 
 ## 1.0.0 — 2026-11-21
 
