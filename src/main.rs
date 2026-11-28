@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
 use rayon::prelude::*;
-use whiff::{Engine, Hashes, Privacy, Profile, Redaction, Registry, Report};
+use whiff::report::{Check, Coverage};
+use whiff::{Engine, Hashes, Privacy, Profile, Redaction, Registry, Report, Severity};
 
 #[derive(Parser)]
 #[command(
@@ -24,6 +25,7 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+#[allow(clippy::large_enum_variant)] // parsed once per run; boxing buys nothing
 enum Command {
     /// List the formats this build can extract.
     Formats {
@@ -33,6 +35,28 @@ enum Command {
     },
     /// Print the JSON Schema of the report.
     Schema,
+    /// Describe files and look for prompt injection: text that tries to
+    /// steer a language model reading them. Adds an `investigation` section
+    /// to each report. Findings are evidence, not a verdict.
+    #[command(visible_alias = "scan")]
+    Investigate(InvestigateArgs),
+}
+
+#[derive(Args)]
+struct InvestigateArgs {
+    #[command(flatten)]
+    run: RunArgs,
+    /// Check to run (repeatable; default: all): `prompt-injection`.
+    #[arg(long = "check", value_name = "CHECK", value_parser = parse_check)]
+    checks: Vec<Check>,
+    /// Exit with code 3 when a file, or a file inside it, has a finding of
+    /// this severity or higher: `low`, `medium` or `high`.
+    #[arg(long, value_name = "SEVERITY", value_parser = parse_severity)]
+    fail_on: Option<Severity>,
+    /// Exit with code 3 when any text could not be scanned (a file with no
+    /// text, a limit reached, too many findings).
+    #[arg(long)]
+    require_complete: bool,
 }
 
 #[derive(Args)]
@@ -114,6 +138,19 @@ fn parse_redaction(s: &str) -> Result<Redaction, String> {
     s.parse()
 }
 
+fn parse_check(s: &str) -> Result<Check, String> {
+    s.parse()
+}
+
+fn parse_severity(s: &str) -> Result<Severity, String> {
+    match s {
+        "low" => Ok(Severity::Low),
+        "medium" => Ok(Severity::Medium),
+        "high" => Ok(Severity::High),
+        other => Err(format!("unknown severity `{other}` (expected low, medium or high)")),
+    }
+}
+
 /// `--timeout` value: a duration, or `none` for no deadline.
 #[derive(Clone, Copy)]
 struct Deadline(Option<Duration>);
@@ -175,7 +212,8 @@ fn main() -> ExitCode {
             println!("{}", serde_json::to_string_pretty(&schema).expect("schema serialises"));
             ExitCode::SUCCESS
         }
-        None => run(&cli.run),
+        Some(Command::Investigate(args)) => run(&args.run, Some(&args)),
+        None => run(&cli.run, None),
     }
 }
 
@@ -209,7 +247,7 @@ fn formats(json: bool) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn build_engine(a: &RunArgs) -> Engine {
+fn build_engine(a: &RunArgs, investigate: Option<&InvestigateArgs>) -> Engine {
     let mut limits = a.profile.limits();
     if let Some(d) = a.max_depth {
         limits.max_depth = d;
@@ -233,6 +271,10 @@ fn build_engine(a: &RunArgs) -> Engine {
     }
     if let Some(f) = &a.format {
         builder = builder.format(f.clone());
+    }
+    if let Some(inv) = investigate {
+        let checks = if inv.checks.is_empty() { Check::ALL.to_vec() } else { inv.checks.clone() };
+        builder = builder.investigate(checks);
     }
     builder.build()
 }
@@ -269,14 +311,18 @@ fn collect_inputs(a: &RunArgs) -> (Vec<Input>, bool) {
 /// deep (legitimate) documents well clear of the limit.
 const WORKER_STACK: usize = 16 * 1024 * 1024;
 
-fn run(a: &RunArgs) -> ExitCode {
+/// Exit code when `--fail-on` or `--require-complete` is met (0, 1 and 2
+/// keep their meaning; see docs/stability.md).
+const POLICY_FAILURE: u8 = 3;
+
+fn run(a: &RunArgs, investigate: Option<&InvestigateArgs>) -> ExitCode {
     let mut pool = rayon::ThreadPoolBuilder::new().stack_size(WORKER_STACK);
     if let Some(n) = a.jobs {
         pool = pool.num_threads(n);
     }
     // Only fails if a global pool already exists, which cannot happen here.
     let _ = pool.build_global();
-    let engine = build_engine(a);
+    let engine = build_engine(a, investigate);
     let (inputs, walked) = collect_inputs(a);
     let single = inputs.len() == 1 && !walked;
     let pretty = a.pretty || (single && !a.jsonl && std::io::stdout().is_terminal());
@@ -292,9 +338,13 @@ fn run(a: &RunArgs) -> ExitCode {
 
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
     let mut failed = false;
+    let mut policy_met = false;
     for result in results {
         match result {
             Ok(report) => {
+                if let Some(inv) = investigate {
+                    policy_met |= breaks_policy(&report, inv);
+                }
                 let json = if a.profile == Profile::Llm {
                     let view = report.llm_view(a.max_tokens);
                     if pretty { serde_json::to_string_pretty(&view) } else { serde_json::to_string(&view) }
@@ -314,5 +364,37 @@ fn run(a: &RunArgs) -> ExitCode {
         }
     }
     let _ = out.flush();
-    if failed { ExitCode::FAILURE } else { ExitCode::SUCCESS }
+    // An unreadable input (1) outranks a policy hit (3).
+    if failed {
+        ExitCode::FAILURE
+    } else if policy_met {
+        ExitCode::from(POLICY_FAILURE)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+/// Whether a report, or any report embedded in it, meets `--fail-on` or
+/// `--require-complete`.
+fn breaks_policy(report: &Report, inv: &InvestigateArgs) -> bool {
+    let mut stack = vec![report];
+    while let Some(r) = stack.pop() {
+        stack.extend(&r.embedded);
+        let Some(found) = &r.investigation else {
+            // Not investigated (beyond `--max-depth`): not complete.
+            if inv.require_complete {
+                return true;
+            }
+            continue;
+        };
+        if inv.require_complete && found.coverage != Coverage::Complete {
+            return true;
+        }
+        if let Some(threshold) = inv.fail_on
+            && found.findings.iter().any(|f| f.severity >= threshold)
+        {
+            return true;
+        }
+    }
+    false
 }

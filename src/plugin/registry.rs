@@ -65,6 +65,9 @@ impl Analyzer for StaticAnalyzer {
     fn stage(&self) -> super::AnalyzerStage {
         self.0.stage()
     }
+    fn enabled(&self, options: &super::Options) -> bool {
+        self.0.enabled(options)
+    }
     fn run(
         &self,
         report: &mut super::Report,

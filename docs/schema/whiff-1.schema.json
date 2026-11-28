@@ -88,6 +88,17 @@
         "$ref": "#"
       }
     },
+    "investigation": {
+      "description": "What `whiff investigate` looked for and found; absent unless a check\nwas asked for.",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Investigation"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "diagnostics": {
       "description": "What ran, what failed, which limits were hit.",
       "$ref": "#/$defs/Diagnostics",
@@ -887,6 +898,11 @@
           "description": "A kind outside the vocabulary (from a third-party extractor).",
           "type": "string",
           "const": "other"
+        },
+        {
+          "description": "Text that tries to steer a language model reading the file. Added\nin 1.1, after `Other`, so existing variants keep their order.",
+          "type": "string",
+          "const": "prompt_injection"
         }
       ]
     },
@@ -1614,6 +1630,258 @@
           "default": ""
         }
       }
+    },
+    "Investigation": {
+      "description": "`investigation` section.",
+      "type": "object",
+      "properties": {
+        "ruleset": {
+          "description": "Ruleset name and version, e.g. `whiff-pi/1`.",
+          "type": "string",
+          "default": ""
+        },
+        "checks": {
+          "description": "The checks that ran.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "default": []
+        },
+        "status": {
+          "description": "Whether anything was found in this file.",
+          "$ref": "#/$defs/ScanStatus",
+          "default": "not_scanned"
+        },
+        "coverage": {
+          "description": "How much of the file's text was scanned.",
+          "$ref": "#/$defs/Coverage",
+          "default": "none"
+        },
+        "gaps": {
+          "description": "Why coverage is not complete: `text_truncated`, `report_truncated`,\n`findings_capped`, `values_capped`, `embedded_not_scanned`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "surfaces_scanned": {
+          "description": "Pieces of extracted text and metadata values scanned.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
+        },
+        "bytes_scanned": {
+          "description": "Bytes of text scanned.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
+        },
+        "findings": {
+          "description": "What was found, in file order.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Finding"
+          }
+        },
+        "embedded_findings": {
+          "description": "Findings in embedded files (each has its own `investigation`).",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      }
+    },
+    "Check": {
+      "description": "A check `whiff investigate` can run.",
+      "oneOf": [
+        {
+          "description": "Text that tries to steer a language model that reads the file:\ninstruction overrides, requests for its hidden instructions, fake\nchat-role markers, text addressed to an AI, invisible Unicode text.",
+          "type": "string",
+          "const": "prompt_injection"
+        }
+      ]
+    },
+    "ScanStatus": {
+      "description": "Whether the investigation found anything.",
+      "oneOf": [
+        {
+          "description": "At least one finding in this file (its embedded files have their own).",
+          "type": "string",
+          "const": "findings_detected"
+        },
+        {
+          "description": "Nothing found in what was scanned. Read together with [`Coverage`].",
+          "type": "string",
+          "const": "no_findings"
+        },
+        {
+          "description": "There was no text to scan (a binary format, or the `minimal` profile).",
+          "type": "string",
+          "const": "not_scanned"
+        }
+      ]
+    },
+    "Coverage": {
+      "description": "How much of the file's text the investigation covered.",
+      "oneOf": [
+        {
+          "description": "Every piece of text whiff extracted was scanned. This covers only\nwhat whiff extracts: text inside images, audio or unsupported\nformats is not part of it.",
+          "type": "string",
+          "const": "complete"
+        },
+        {
+          "description": "Some text was not scanned; `gaps` says why.",
+          "type": "string",
+          "const": "partial"
+        },
+        {
+          "description": "Nothing was scanned.",
+          "type": "string",
+          "const": "none"
+        }
+      ]
+    },
+    "Finding": {
+      "description": "One rule match.",
+      "type": "object",
+      "properties": {
+        "rule": {
+          "description": "Stable rule id, e.g. `PI.OVERRIDE.001`.",
+          "type": "string",
+          "default": ""
+        },
+        "rule_version": {
+          "description": "Version of the rule; bumped when what it matches changes.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 0
+        },
+        "kind": {
+          "description": "The risk kind it raises (`security.risks[].kind`), e.g. `instruction_override`.",
+          "type": "string",
+          "default": ""
+        },
+        "objective": {
+          "description": "What the text appears to be trying to achieve, e.g. `instruction_override`,\n`system_prompt_disclosure`, `role_manipulation`, or `unknown`.",
+          "type": "string",
+          "default": ""
+        },
+        "technique": {
+          "description": "How it tries, e.g. `direct_override`, `delimiter_confusion`, `invisible_text`.",
+          "type": "string",
+          "default": ""
+        },
+        "severity": {
+          "description": "The risk kind's severity.",
+          "$ref": "#/$defs/Severity",
+          "default": "medium"
+        },
+        "confidence": {
+          "description": "How strong the evidence is.",
+          "$ref": "#/$defs/Confidence",
+          "default": "low"
+        },
+        "location": {
+          "description": "Where it is.",
+          "$ref": "#/$defs/FindingLocation",
+          "default": {
+            "surface": "",
+            "start": 0,
+            "end": 0,
+            "visibility": "unknown"
+          }
+        },
+        "evidence": {
+          "description": "The matched text with a little context, control and invisible\ncharacters shown as `\\u{…}`. Personal data and secrets in it follow\nthe privacy and redaction settings. This is untrusted text from the file.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "Confidence": {
+      "description": "How strong the evidence for a finding is. Not a probability.",
+      "oneOf": [
+        {
+          "description": "Also common in legitimate text (documentation about language models,\nquoted examples).",
+          "type": "string",
+          "const": "low"
+        },
+        {
+          "description": "Unusual in legitimate text.",
+          "type": "string",
+          "const": "medium"
+        },
+        {
+          "description": "Rarely legitimate.",
+          "type": "string",
+          "const": "high"
+        }
+      ]
+    },
+    "FindingLocation": {
+      "description": "Where a finding is.",
+      "type": "object",
+      "properties": {
+        "surface": {
+          "description": "Which text: `text.body`, `text.comment`, `content.title`,\n`metadata.xmp.dc:description`, `format.pdf.title` …",
+          "type": "string",
+          "default": ""
+        },
+        "chunk": {
+          "description": "Index of the piece of extracted text (`text.*` surfaces only).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "start": {
+          "description": "Byte offset where the match starts, in that piece of text.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
+        },
+        "end": {
+          "description": "Byte offset just past the match.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
+        },
+        "visibility": {
+          "description": "Whether the text is shown to a reader.",
+          "$ref": "#/$defs/Visibility",
+          "default": "unknown"
+        }
+      }
+    },
+    "Visibility": {
+      "description": "Whether a reader of the file would see the text.",
+      "oneOf": [
+        {
+          "description": "Shown when the file is displayed.",
+          "type": "string",
+          "const": "visible"
+        },
+        {
+          "description": "Present but not shown (hidden text, a hidden sheet, metadata).",
+          "type": "string",
+          "const": "hidden"
+        },
+        {
+          "description": "The extractor does not say.",
+          "type": "string",
+          "const": "unknown"
+        }
+      ]
     },
     "Diagnostics": {
       "description": "`diagnostics` section.",

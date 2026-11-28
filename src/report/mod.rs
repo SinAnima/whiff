@@ -1,7 +1,8 @@
 //! The report: whiff's JSON contract (`whiff/1`).
 //!
 //! Every report has the same fixed top-level sections, always present except
-//! `embedded`, which is omitted when the input holds no analysed files.
+//! `embedded`, which is omitted when the input holds no analysed files, and
+//! `investigation`, present only when a check was asked for.
 //! Optional fields that have no value are omitted from the JSON.
 //! Free-form data is only allowed in [`Report::metadata`] (per standard, e.g.
 //! `exif`, `xmp`) and [`Report::format`] (per format id).
@@ -47,6 +48,10 @@ pub struct Report {
     /// Reports for embedded children (archive entries, attachments, …).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub embedded: Vec<Report>,
+    /// What `whiff investigate` looked for and found; absent unless a check
+    /// was asked for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub investigation: Option<Investigation>,
     /// What ran, what failed, which limits were hit.
     pub diagnostics: Diagnostics,
 }
@@ -67,9 +72,11 @@ impl Report {
 
 pub use crate::engine::Profile;
 
+mod investigation;
 mod llm;
 mod risk;
 
+pub use investigation::{Check, Confidence, Coverage, Finding, FindingLocation, Investigation, ScanStatus, Visibility};
 pub use risk::{RISK_KINDS, RiskCategory, RiskKind, Severity, classify as classify_risk};
 
 /// `whiff` section.

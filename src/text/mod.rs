@@ -8,6 +8,7 @@
 pub(crate) mod analyzers;
 pub mod dates;
 pub mod decode;
+pub(crate) mod injection;
 pub mod keywords;
 pub mod lang;
 pub mod latex;

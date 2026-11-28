@@ -236,6 +236,12 @@ pub trait Analyzer: Send + Sync + 'static {
     }
     /// Stage; analyzers run in stage order, then by id.
     fn stage(&self) -> AnalyzerStage;
+    /// Whether to run at all under these options. An analyzer that is not
+    /// enabled leaves no entry in `diagnostics.extractors`. Default: always.
+    fn enabled(&self, options: &Options) -> bool {
+        let _ = options;
+        true
+    }
     /// Run over the report and the text collected from extractors.
     fn run(&self, report: &mut Report, text: &TextStore, options: &Options) -> Result<(), ExtractError>;
 }

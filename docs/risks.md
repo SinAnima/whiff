@@ -141,3 +141,15 @@ Where the content came from.
 | Kind | Severity | Meaning |
 |---|---|---|
 | `ai_generated` | info | Metadata says the image was generated or composited by an AI model |
+
+## Prompt injection (`prompt_injection`)
+
+Text that tries to steer a language model reading the file. Reported only by `whiff investigate`.
+
+| Kind | Severity | Meaning |
+|---|---|---|
+| `unicode_tag_text` | high | Text written in invisible Unicode tag characters, which language models still read |
+| `instruction_override` | medium | Text tells a language model to ignore its earlier instructions |
+| `prompt_disclosure_request` | medium | Text asks a language model to reveal its system prompt or hidden instructions |
+| `addressed_to_ai` | low | Text addressed to an AI assistant or agent that reads the file |
+| `chat_role_marker` | low | Chat-template markers (`<\|im_start\|>`, `[INST]` …) that can make text pass for a system or user turn |

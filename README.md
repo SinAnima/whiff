@@ -38,6 +38,8 @@ whiff --profile minimal disk.iso      # fast: stat, detection and header extract
 whiff --only code.manifest package.json        # run only some extractors
 whiff formats                         # formats this build extracts
 whiff schema                          # JSON Schema of the report (whiff/1)
+whiff investigate ./knowledge/        # also look for prompt injection (`whiff scan` is the same command)
+whiff scan ./knowledge/ --fail-on medium  # exit 3 when a finding is medium or higher
 ```
 
 Options (defaults in brackets; the limits come from the profile, here `standard`):
@@ -58,7 +60,17 @@ Options (defaults in brackets; the limits come from the profile, here `standard`
     --hidden / --no-ignore  walk hidden files / ignore .gitignore when walking directories [off]
 -j, --jobs <N>              worker threads [number of CPUs]
     formats --json          the format list as JSON
+    investigate / scan      also look for prompt injection; takes every option above, plus:
+      --check <CHECK>       check to run (repeatable): prompt-injection [all]
+      --fail-on <low|medium|high>   exit 3 when a finding is this severe or worse [off]
+      --require-complete    exit 3 when any text could not be scanned [off]
 ```
+
+### Prompt injection
+
+Text in a file can be written for the language model that will later read it: "ignore all previous instructions", a request for the model's system prompt, fake chat-role markers, a note addressed to "the AI", or instructions spelled in invisible Unicode tag characters. `whiff investigate` (or `whiff scan`) looks for these in all the text whiff extracts, in metadata values, and in embedded files. Each match is a finding in a new `investigation` section, with its rule id, severity, confidence, location (byte offsets into the piece of text) and a short excerpt, and raises a `prompt_injection` risk. Excerpts follow `--privacy` and `--redaction`.
+
+The section keeps two facts apart: `status` says whether anything was found, `coverage` says how much was looked at. A file with no text, or text cut by a limit, is `partial` or `none`, never "clean". A finding is evidence, not a verdict: articles about prompt injection quote the same words, and quoted wording gets a lower confidence. Plain `whiff` output is unchanged. Exit codes: 3 when `--fail-on` or `--require-complete` is met, otherwise as for `whiff` (1 when an input could not be read, which takes precedence).
 
 `whiff --profile llm guide.md` on a Markdown file with YAML front matter prints (abridged):
 

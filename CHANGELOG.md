@@ -6,6 +6,18 @@ keep the schema version.
 
 ## Unreleased
 
+### Added
+
+- `whiff investigate`, with `whiff scan` as an alias: everything `whiff` reports, plus a check for prompt injection, text written to steer a language model that later reads the file. Seven rules look for instruction overrides, requests for the system prompt, chat-template role markers and text addressed to an AI; an eighth decodes text hidden in invisible Unicode tag characters (emoji flags excepted). All extracted text, metadata values and embedded files are scanned.
+- The `investigation` report section (present only under `whiff investigate`): `status` and `coverage` kept apart, `gaps` explaining a partial scan, and findings with rule id and version, objective, technique, severity, confidence, byte offsets and a bounded excerpt that follows `--privacy` and `--redaction`.
+- Risk category `prompt_injection`, with kinds `instruction_override`, `prompt_disclosure_request`, `chat_role_marker`, `addressed_to_ai` and `unicode_tag_text`.
+- `--check`, `--fail-on <severity>` and `--require-complete`, and exit code 3 when one of the last two is met. Exit codes 0, 1 and 2 keep their meaning.
+- Library: `EngineBuilder::investigate`, `Options::investigate`, the `report::{Investigation, Finding, FindingLocation, Check, ScanStatus, Coverage, Confidence, Visibility}` types, and `Analyzer::enabled` (default `true`), so an analyzer can stay out of a run and out of `diagnostics.extractors`.
+
+### Changed
+
+- A file named `investigate` or `scan` in the current folder now needs `./scan` or `whiff -- scan`, as `formats` and `schema` already did.
+
 ## 1.0.0 — 2026-11-21
 
 The first stable release. The command line, the `whiff/1` report and the library API now follow semantic versioning, and [docs/stability.md](https://github.com/SinAnima/whiff/blob/main/docs/stability.md) says what each version number promises. There are no breaking changes since 0.9.0: code and scripts that work with 0.9.0 work with 1.0.0.

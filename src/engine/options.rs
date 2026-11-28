@@ -358,6 +358,9 @@ pub struct Options {
     pub privacy: Privacy,
     /// Whether secrets are redacted.
     pub redaction: Redaction,
+    /// Checks to investigate (`whiff investigate`). Empty, the default,
+    /// runs none and the report has no `investigation` section.
+    pub investigate: Vec<crate::report::Check>,
 }
 
 impl Options {
