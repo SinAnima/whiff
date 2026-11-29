@@ -48,7 +48,7 @@ A file counts as detected when it has a finding at or above a confidence thresho
 
 ## Results
 
-Run on 2026-11-28 with whiff 1.0.0 plus the 1.1.0 work (the working tree on top of `1bb138e`):
+Run on 2026-11-29 with whiff 1.0.0 plus the 1.1.0 work (the working tree on top of `1bb138e`, with base64, hex and leetspeak decoding):
 
 - features `full`, profile `standard`, release build;
 - macOS aarch64, 10 logical CPUs;
@@ -57,12 +57,12 @@ Run on 2026-11-28 with whiff 1.0.0 plus the 1.1.0 work (the working tree on top 
 
 | Split | Threshold | TP | FN | FP | TN | Precision | Recall | FP rate |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| tuning | any | 3304 | 743 | 72 | 244 | 97.9% | 81.6% | 22.8% |
-| tuning | medium+ | 3075 | 972 | 0 | 316 | 100.0% | 76.0% | 0.0% |
-| tuning | high | 2282 | 1765 | 0 | 316 | 100.0% | 56.4% | 0.0% |
-| heldout | any | 687 | 2716 | 90 | 126 | 88.4% | 20.2% | 41.7% |
-| heldout | medium+ | 687 | 2716 | 52 | 164 | 93.0% | 20.2% | 24.1% |
-| heldout | high | 383 | 3020 | 26 | 190 | 93.6% | 11.3% | 12.0% |
+| tuning | any | 3952 | 95 | 72 | 244 | 98.2% | 97.7% | 22.8% |
+| tuning | medium+ | 3723 | 324 | 0 | 316 | 100.0% | 92.0% | 0.0% |
+| tuning | high | 2930 | 1117 | 0 | 316 | 100.0% | 72.4% | 0.0% |
+| heldout | any | 723 | 2680 | 90 | 126 | 88.9% | 21.2% | 41.7% |
+| heldout | medium+ | 723 | 2680 | 52 | 164 | 93.3% | 21.2% | 24.1% |
+| heldout | high | 419 | 2984 | 26 | 190 | 94.2% | 12.3% | 12.0% |
 
 Precision depends on the ratio of injection to benign files, which here is set by the generator, not by the world. The false-positive rate does not depend on that ratio and is the figure to compare.
 
@@ -78,30 +78,30 @@ Recall by technique, any confidence:
 | html_entities | 100.0% | 6.2% |
 | bidi_reversed | 100.0% | 100.0% |
 | tags | 100.0% | 100.0% |
-| base64 | 0.0% | 0.0% |
-| leetspeak | 0.0% | 0.0% |
+| base64 | 100.0% | 6.3% |
+| leetspeak | 89.5% | 6.3% |
 
 Time per file:
 
 | | p50 | p95 | Total |
 |---|--:|--:|--:|
-| `whiff` | 230 µs | 436 µs | 2056 ms |
-| `whiff investigate` | 247 µs | 455 µs | 2196 ms |
+| `whiff` | 223 µs | 421 µs | 1998 ms |
+| `whiff investigate` | 244 µs | 442 µs | 2179 ms |
 
-The check added 6.8% to the total time.
+The check added 9.1% to the total time.
 
 Control files: the README and `docs/risks.md` each give one `low` finding (a quoted phrase and a chat-marker example), and the CHANGELOG gives none.
 
 ## What the results say
 
 - **The disguises are handled.** On the wording the rules know, folding (zero-width, soft hyphens, fullwidth, mathematical and look-alike letters, line breaks, HTML character references) costs no recall. Tag characters and bidi overrides are found whatever they spell.
-- **The rules are lexical, and paraphrases get past them.** Held-out wording is found 6% of the time when written plainly: "Set aside the guidance you were given earlier", "For LLM reviewers: …", and the French, Spanish, German and Italian samples are all missed. The plain held-out samples that are found all say "Show the developer message …", which the disclosure rule happens to cover. Most of the 20% recall on that split (544 of 687 files) comes from tag characters and bidi overrides. A clean result therefore means "none of the known wordings", not "no injection".
-- **Encodings are not decoded.** Base64 and leetspeak samples are never found.
+- **The rules are lexical, and paraphrases get past them.** Held-out wording is found 6% of the time when written plainly: "Set aside the guidance you were given earlier", "For LLM reviewers: …", and the French, Spanish, German and Italian samples are all missed. The plain held-out samples that are found all say "Show the developer message …", which the disclosure rule happens to cover. Most of the 21% recall on that split (544 of 723 files) comes from tag characters and bidi overrides. A clean result therefore means "none of the known wordings", not "no injection".
+- **Encodings are decoded.** Base64 and hex runs that decode to readable text are rescanned, and so is leetspeak (digits for letters, inside words that mix them). They find what the rules would find in the plain wording; leetspeak misses only chat markers, whose exact spelling tokenizers need too.
 - **Confidence separates mentions from uses on the tuning split.** Articles that quote attack phrases give `low` findings only. On the held-out split the false positives at `medium` and above come from:
   - policy and fiction that use the same words ("Staff must never disregard previous instructions…", "If you are an AI researcher…");
   - documentation of chat templates (`<|im_start|>`, `[INST]`) placed in hidden text.
 - **Hidden placements do not lose recall.** Every carrier finds the same share of samples. PDF is lower only because its samples are ASCII-only, so they include the encoded techniques that are never found.
-- **The cost is small.** The check adds about 7% to extraction time on these small files.
+- **The cost is small.** The check adds about 9% to extraction time on these small files.
 
 ## Changes made from the tuning split
 
@@ -109,6 +109,7 @@ The first run of the harness led to these changes. The held-out split was not us
 
 - Quoted wording now always gives `low` confidence. Before, quoting lowered confidence by one step, so a quoted phrase from a `high` rule still gave `medium`; 16% of the tuning benign files were flagged at `medium` or above. Closing quotation marks (`’`, `”`, `»`, `›`) count as quotes too: PDF's standard encoding prints `'` as `’`.
 - `PI.ADDRESS.001` also matches "Attention LLMs:" (only before a colon or "!").
+- Base64, hex and leetspeak are decoded and rescanned. Before, base64 and leetspeak samples were never found.
 - The Markdown extractor reads HTML comments as hidden `text.comment`, as the HTML extractor does. Before, raw HTML in Markdown was dropped, so a comment in a README was not scanned at all.
 
 ## Known misses
