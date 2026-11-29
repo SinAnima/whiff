@@ -25,6 +25,8 @@ Hidden text is kept out of the language, keywords, summary and excerpt, with or 
 | HTML | Hiding by style sheet or class (`.sr-only`, `display:none` in CSS), off-screen positioning, text coloured like its background | No: style sheets are not resolved | — | — |
 | HTML | `aria-hidden="true"` (hidden from screen readers only) | No: not page content, as before | — | — |
 | HTML | `<script>`, `<style>`, `<template>`, `<noscript>` | No | — | — |
+| Markdown | HTML comments `<!-- … -->` | Yes | hidden (`text.comment`) | `markdown_html_comments` |
+| Markdown | Other raw HTML (`<div hidden>…</div>` blocks, tags such as `<SYS>`) | No: dropped, as before | — | — |
 | DOCX | Hidden runs (`w:vanish`) | Yes | hidden | `docx_hidden_runs`, `docx_vanish_off_and_paragraph_marks_do_not_hide` |
 | DOCX | Deleted tracked changes (`w:del`) | Yes | hidden | `docx_deleted_revisions` |
 | DOCX | Comments, footnotes, endnotes | Yes | unknown (`text.comment`) | — |

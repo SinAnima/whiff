@@ -14,8 +14,11 @@ use serde_json::{Map, Value, json};
 use super::url_host;
 use crate::plugin::{
     AnyValue, Context, Cost, DateField, ExtractError, Extractor, ExtractorMeta, FormatSpec, MAX_NESTING, Source,
-    TextRole, dotted_key_depth, find_copyright, nesting_depth, parse_date, truncate_chars,
+    TextRole, Visibility, dotted_key_depth, find_copyright, nesting_depth, parse_date, truncate_chars,
 };
+
+/// Raw HTML kept for its comments (bytes).
+const MAX_HTML: usize = 1 << 20;
 
 /// Extractor for Markdown.
 pub struct Markdown;
@@ -58,6 +61,11 @@ impl Extractor for Markdown {
             s.event(event, cx);
         }
         s.flush_paragraph(cx);
+        // HTML comments are not rendered: hidden text, as in HTML.
+        let comments = comments(&s.html);
+        if !comments.is_empty() {
+            cx.emit_text_with(TextRole::Comment, Visibility::Hidden, &comments);
+        }
         if let Some((kind, raw)) = s.front_matter.take() {
             front_matter(kind, &raw, cx);
         }
@@ -98,6 +106,8 @@ struct Scan {
     tasks_done: u64,
     footnotes: u64,
     html_blocks: u64,
+    /// The raw HTML fragments in order, up to `MAX_HTML` bytes.
+    html: String,
     components: BTreeMap<String, u64>,
     scripts: bool,
 }
@@ -168,6 +178,9 @@ impl Scan {
             Event::FootnoteReference(_) => self.footnotes += 1,
             Event::Html(h) | Event::InlineHtml(h) => {
                 self.html_blocks += 1;
+                if self.html.len() + h.len() <= MAX_HTML {
+                    self.html.push_str(&h);
+                }
                 let lower = h.to_ascii_lowercase();
                 if lower.contains("<script") {
                     self.scripts = true;
@@ -253,6 +266,26 @@ impl Scan {
             put("components", top(&self.components, 25));
         }
     }
+}
+
+/// The text of every `<!-- … -->` comment in `html`, one per line. An
+/// unclosed comment runs to the end, as in HTML.
+fn comments(html: &str) -> String {
+    let mut out = String::new();
+    let mut rest = html;
+    while let Some(i) = rest.find("<!--") {
+        rest = &rest[i + 4..];
+        let (body, next) = rest.find("-->").map_or((rest, ""), |j| (&rest[..j], &rest[j + 3..]));
+        let body = body.trim();
+        if !body.is_empty() {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(body);
+        }
+        rest = next;
+    }
+    out
 }
 
 fn top(map: &BTreeMap<String, u64>, n: usize) -> Value {
@@ -389,6 +422,13 @@ fn compact(v: &Value, depth: usize) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn html_comments_are_collected() {
+        assert_eq!(comments("<p>x</p><!-- one --><b>y</b><!--two-->"), "one\ntwo");
+        assert_eq!(comments("<!-- open to the end"), "open to the end");
+        assert_eq!(comments("<!----><p>no comment text</p>"), "");
+    }
 
     #[test]
     fn helpers() {

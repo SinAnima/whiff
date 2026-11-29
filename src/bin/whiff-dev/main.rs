@@ -4,6 +4,8 @@
 
 mod catalogue;
 mod checks;
+mod corpus;
+mod measure;
 mod new_extractor;
 mod oracle;
 mod throughput;
@@ -100,6 +102,33 @@ enum Cmd {
         #[arg(long, default_value_t = 15)]
         top: usize,
     },
+    /// Write the generated prompt-injection corpus and its manifest (for `measure`).
+    Corpus {
+        /// Output folder.
+        #[arg(long, default_value = "target/injection-corpus")]
+        out: PathBuf,
+    },
+    /// Measure `whiff investigate` on the generated corpus: detection by
+    /// split, technique, format and family, and time per file. Build with
+    /// `--release` for timings.
+    Measure {
+        /// The folder `corpus` wrote.
+        #[arg(long, default_value = "target/injection-corpus")]
+        corpus: PathBuf,
+        /// Real benign files to report on as well (repeatable; default: the
+        /// README, CHANGELOG and docs/risks.md).
+        #[arg(long)]
+        control: Vec<PathBuf>,
+        /// Runs per file; the fastest counts.
+        #[arg(long, default_value_t = 3)]
+        repeat: usize,
+        /// Also write the results to this file.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Examples of misses and false positives to list per split.
+        #[arg(long, default_value_t = 10)]
+        misses: usize,
+    },
     /// Compare whiff with a reference tool (dev-time oracle; needs the tool installed).
     Oracle {
         #[command(subcommand)]
@@ -173,6 +202,15 @@ fn main() -> ExitCode {
         Cmd::Throughput { paths, files, profile, threads, min, top } => {
             let paths = if paths.is_empty() { vec![root().join("tests/fixtures")] } else { paths };
             throughput::run(&throughput::Request { paths, files, profile, threads, min, top })
+        }
+        Cmd::Corpus { out } => corpus::write(&root().join(out)),
+        Cmd::Measure { corpus, control, repeat, out, misses } => {
+            let control = if control.is_empty() {
+                ["README.md", "CHANGELOG.md", "docs/risks.md"].iter().map(|p| root().join(p)).collect()
+            } else {
+                control
+            };
+            measure::run(&measure::Request { corpus: root().join(corpus), control, repeat, out, misses })
         }
         Cmd::Oracle { family: OracleFamily::Images { paths, min, verbose } } => {
             let paths = if paths.is_empty() { oracle::default_paths(root()) } else { paths };

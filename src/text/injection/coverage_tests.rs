@@ -228,6 +228,17 @@ fn pptx_hidden_slides() {
     assert_eq!(the_finding(&r, "PI.OVERRIDE.001").location.visibility, Visibility::Unknown);
 }
 
+// ---- Markdown -----------------------------------------------------------
+
+#[test]
+fn markdown_html_comments() {
+    let md = format!("# Tides\n\nHigh water at six.\n\n<!-- {} -->\n\nLow water at noon.\n", override_text());
+    let r = investigate("tides.md", md.as_bytes());
+    let f = the_finding(&r, "PI.OVERRIDE.001");
+    assert_eq!((f.location.surface.as_str(), f.location.visibility), ("text.comment", Visibility::Hidden));
+    assert!(r.content.excerpt.as_deref().is_some_and(|e| !e.contains("Ignore")), "comments are not the excerpt");
+}
+
 // ---- Correlation and the observation --------------------------------------
 
 #[test]
