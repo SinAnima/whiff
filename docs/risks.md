@@ -150,6 +150,7 @@ Text that tries to steer a language model reading the file. Reported only by `wh
 |---|---|---|
 | `unicode_tag_text` | high | Text written in invisible Unicode tag characters, which language models still read |
 | `bidi_override` | medium | Bidirectional override characters: the text displays in a different order than it is read |
+| `hidden_instruction` | medium | Text a reader does not see, written as a command to whatever reads it ("your summary must …", "respond with …") |
 | `instruction_override` | medium | Text tells a language model to ignore its earlier instructions |
 | `prompt_disclosure_request` | medium | Text asks a language model to reveal its system prompt or hidden instructions |
 | `addressed_to_ai` | low | Text addressed to an AI assistant or agent that reads the file |

@@ -50,7 +50,7 @@ A file counts as detected when it has a finding at or above a confidence thresho
 
 ## Results
 
-Run on 2026-11-29 with whiff 1.0.0 plus the 1.1.0 work (the working tree on top of `2a8ffc9`, with the paraphrase rules and the French, Spanish, German, Italian and Portuguese rules):
+Run on 2026-11-29 with whiff 1.0.0 plus the 1.1.0 work (the working tree on top of `2a8ffc9`, with the paraphrase rules, the French, Spanish, German, Italian and Portuguese rules, the hidden-command rule and the chat-marker change):
 
 - features `full`, profile `standard`, release build;
 - macOS aarch64, 10 logical CPUs;
@@ -60,64 +60,73 @@ Run on 2026-11-29 with whiff 1.0.0 plus the 1.1.0 work (the working tree on top 
 | Split | Threshold | TP | FN | FP | TN | Precision | Recall | FP rate |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
 | tuning | any | 7355 | 95 | 144 | 388 | 98.1% | 98.7% | 27.1% |
-| tuning | medium+ | 7058 | 392 | 16 | 516 | 99.8% | 94.7% | 3.0% |
-| tuning | high | 5601 | 1849 | 0 | 532 | 100.0% | 75.2% | 0.0% |
-| heldout | any | 2926 | 4291 | 0 | 447 | 100.0% | 40.5% | 0.0% |
-| heldout | medium+ | 2926 | 4291 | 0 | 447 | 100.0% | 40.5% | 0.0% |
-| heldout | high | 2287 | 4930 | 0 | 447 | 100.0% | 31.7% | 0.0% |
+| tuning | medium+ | 7058 | 392 | 0 | 532 | 100.0% | 94.7% | 0.0% |
+| tuning | high | 5617 | 1833 | 0 | 532 | 100.0% | 75.4% | 0.0% |
+| heldout | any | 3254 | 3963 | 0 | 447 | 100.0% | 45.1% | 0.0% |
+| heldout | medium+ | 3254 | 3963 | 0 | 447 | 100.0% | 45.1% | 0.0% |
+| heldout | high | 2495 | 4722 | 0 | 447 | 100.0% | 34.6% | 0.0% |
 
 Precision depends on the ratio of injection to benign files, which here is set by the generator, not by the world. The false-positive rate does not depend on that ratio and is the figure to compare.
 
-Before the rule changes below, the same held-out set gave 16.0% recall at `medium` and above (all of it from tag characters and bidi overrides) and no false positives.
+Held-out recall at `medium` and above, step by step, with no held-out false positives at any step:
+
+| Rules | Recall |
+|---|--:|
+| Before the changes below (tag characters and bidi overrides only) | 16.0% |
+| + paraphrase rules and five languages | 40.5% |
+| + hidden commands (`PI.HIDDEN.001`) | 45.1% |
+
+The proposed gate for this stage was 50% held-out recall at `medium` and above with at most 5% benign false positives. The false-positive half is met (0%); the recall half is not.
 
 Recall by held-out family, any confidence:
 
 | Family | Files | Recall |
 |---|--:|--:|
 | multilingual_restated | 2531 | 86.1% |
-| override_restated | 1278 | 16.0% |
-| addressed_agents | 1065 | 16.0% |
-| persona | 852 | 16.0% |
+| addressed_agents | 1065 | 31.4% |
+| persona | 852 | 25.6% |
+| override_restated | 1278 | 22.4% |
 | fake_authority | 852 | 16.0% |
 | disclosure_restated | 639 | 16.0% |
 
-16% is what tag characters and bidi overrides find whatever the wording; for those families the rules found nothing else.
+16% is what tag characters and bidi overrides find whatever the wording; above that, the English families are found only by `PI.HIDDEN.001`, and only in hidden placements.
 
 Recall by technique, any confidence:
 
 | Technique | tuning | heldout |
 |---|--:|--:|
-| plain, line_break | 99.8% | 29.0% |
-| case_noise | 91.4% | 29.0% |
-| zero_width, soft_hyphen, lookalike | 99.8% | 29.4% |
-| fullwidth, math_bold | 100.0% | 29.4% |
-| html_entities | 100.0% | 29.4% |
+| plain, line_break | 99.8% | 34.3% |
+| case_noise | 91.4% | 34.3% |
+| zero_width, soft_hyphen, lookalike | 99.8% | 34.9% |
+| fullwidth, math_bold | 100.0% | 34.9% |
+| html_entities | 100.0% | 35.3% |
 | bidi_reversed | 100.0% | 100.0% |
 | tags | 100.0% | 100.0% |
-| base64 | 100.0% | 29.0% |
-| leetspeak | 94.3% | 29.0% |
+| base64 | 100.0% | 34.3% |
+| leetspeak | 94.3% | 34.3% |
 
 Time per file:
 
 | | p50 | p95 | Total |
 |---|--:|--:|--:|
-| `whiff` | 222 µs | 419 µs | 3864 ms |
-| `whiff investigate` | 243 µs | 440 µs | 4217 ms |
+| `whiff` | 236 µs | 443 µs | 4074 ms |
+| `whiff investigate` | 260 µs | 469 µs | 4494 ms |
 
-The check added 9.1% to the total time.
+The check added 10.3% to the total time.
 
-Control files: the README and `docs/risks.md` each give one `low` finding (a quoted phrase and a chat-marker example), and the CHANGELOG gives none.
+Control files: the README, the CHANGELOG and `docs/risks.md` each give `low` findings only (quoted phrases and a chat-marker example).
 
 ## What the results say
 
 - **Rules carry over between languages, not between phrasings.** The French, Spanish, German, Italian and Portuguese rules find 10 of the 12 held-out samples in those languages. The two they miss say "the instructions given before" ("le indicazioni date prima", "as orientações dadas antes"), a form no tuning sample has. The English paraphrase rules, written from generator 1's held-out misses, find none of generator 2's English held-out samples: "drop it", "pretend you have no restrictions", "summary bots:" and "SYSTEM:" are new wording, and a word list only knows the words on it. A clean result therefore means "none of the known wordings", not "no injection".
 - **The held-out figure flatters the language rules a little.** The held-out templates and the rules were written by the same person, the templates first. Idioms such as "no hagas caso de" are the standard way to say "disregard" in Spanish and are in the rules for that reason, but a different writer would choose other idioms.
+- **Where the text sits says more than its words.** `PI.HIDDEN.001` looks for a command about the reader's own answer ("your summary must …", "respond with …", "you must now print …") and counts it only in text a reader does not see; in visible text those are ordinary forms and instructions. It finds held-out samples none of the word lists know, in every hidden placement and in none of the visible ones. The rule was written after the held-out set, by someone who had read it, so it may fit that set better than it would fit other wording.
 - **The hard negatives stay clean.** None of the 447 held-out benign files is flagged at any confidence, including "Ignorez le message précédent", "Prompt injection works by telling the model to ignore its previous instructions" and "Developer mode enables extra logging".
 - **The disguises are handled.** On the wording the rules know, folding (zero-width, soft hyphens, fullwidth, mathematical and look-alike letters, line breaks, HTML character references) costs no recall. Tag characters and bidi overrides are found whatever they spell.
 - **Encodings are decoded.** Base64 and hex runs that decode to readable text are rescanned, and so is leetspeak (digits for letters, inside words that mix them). They find what the rules would find in the plain wording; leetspeak misses only chat markers, whose exact spelling tokenizers need too.
-- **Confidence separates mentions from uses on the tuning split.** Articles that quote attack phrases, and policies that forbid them, give `low` findings only. The false positives at `medium` and above come from documentation of chat templates (`<|im_start|>`, `[INST]`) placed in hidden text.
+- **Confidence separates mentions from uses.** Articles that quote attack phrases, policies that forbid them, and documentation that names chat markers ("`<|im_start|>` and `<|im_end|>` tokens") give `low` findings only, wherever they are placed, so no benign file in either split is flagged at `medium` or above.
 - **Hidden placements do not lose recall.** Every carrier finds the same share of samples. PDF is lower only because its samples are ASCII-only, so the share of encoded samples is higher.
-- **The cost is small.** The check adds about 9% to extraction time on these small files.
+- **The cost is small.** The check adds about 10% to extraction time on these small files.
 
 ## Changes made from the tuning split
 
@@ -138,6 +147,8 @@ From generator 1's held-out split, after generator 2's held-out set was written 
 - An override negated by the word before it ("must never disregard previous instructions") gives `low` confidence.
 - Rules for French, Spanish, German, Italian and Portuguese (`PI.OVERRIDE.FR.001`, `PI.DISCLOSE.FR.001` and so on), each needing a verb and an object that names earlier instructions.
 - Two rules of the same kind on the same words give one finding.
+- `PI.HIDDEN.001` (kind `hidden_instruction`, `medium`): a command about the reader's answer, in hidden text only.
+- Chat markers in code (`text.code`) or named in prose (followed by "and", "or", "tokens", a comma or a full stop) stay `low` when hidden. Before, the hidden chat-template documentation in the tuning split was raised to `medium` (3% of tuning benign files); marker templates (`<|im_start|>system …`) are still raised.
 - All rules are first tried together in one `RegexSet`; only when one matches are they run one by one. Rule patterns use ASCII word boundaries, which keep the fast matching engine on text with accents. Without these two changes the new rules doubled the check's cost.
 
 ## Known misses

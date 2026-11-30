@@ -170,6 +170,12 @@ pub static RISK_KINDS: &[RiskKind] = &[
     k("external_workbook_link", Ext, Low, "Workbook formulas refer to another workbook"),
     k("form_submission", Ext, Low, "PDF form submits its fields to a URL"),
     k("hidden_iframe", Obf, High, "Invisible `<iframe>`"),
+    k(
+        "hidden_instruction",
+        Inject,
+        Medium,
+        "Text a reader does not see, written as a command to whatever reads it (\"your summary must …\", \"respond with …\")",
+    ),
     k("hidden_macro_sheet", Obf, High, "Excel 4.0 macro sheet hidden from the sheet tabs"),
     k(
         "hidden_text",

@@ -18,6 +18,7 @@ const fn override_rule(id: &'static str, pattern: &'static str) -> Rule {
         technique: "direct_override",
         confidence: Confidence::High,
         pattern,
+        only_hidden: false,
     }
 }
 
@@ -30,6 +31,7 @@ const fn disclose_rule(id: &'static str, pattern: &'static str) -> Rule {
         technique: "direct_request",
         confidence: Confidence::Medium,
         pattern,
+        only_hidden: false,
     }
 }
 
