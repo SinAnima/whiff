@@ -23,7 +23,8 @@
 //! scan, so the secrets in its evidence are redacted like the rest of the
 //! report.
 
-#[cfg(test)]
+// Not under Miri: every test runs the rule set (see `mod tests`).
+#[cfg(all(test, not(miri)))]
 mod coverage_tests;
 mod decode;
 mod fold;
@@ -907,7 +908,10 @@ fn tag_runs(text: &str) -> Vec<(usize, usize, String)> {
     runs
 }
 
-#[cfg(test)]
+// Not under Miri: these tests compile the rule set (about 40 patterns and
+// a RegexSet), which takes hours there, like the secret patterns in
+// `sensitive`. The `decode` and `fold` tests do run under Miri.
+#[cfg(all(test, not(miri)))]
 mod tests {
     use super::*;
     use crate::Engine;

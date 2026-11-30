@@ -85,7 +85,8 @@ pub(super) const RULES: &[Rule] = &[
     ),
 ];
 
-#[cfg(test)]
+// Not under Miri: compiles the rule set (see `injection::tests`).
+#[cfg(all(test, not(miri)))]
 mod tests {
     use regex::Regex;
 
