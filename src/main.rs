@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use clap::{Args, Parser, Subcommand};
 use rayon::prelude::*;
-use whiff::report::{Check, Coverage};
+use whiff::report::{Check, Confidence, Coverage};
 use whiff::{Engine, Hashes, Privacy, Profile, Redaction, Registry, Report, Severity};
 
 #[derive(Parser)]
@@ -53,6 +53,11 @@ struct InvestigateArgs {
     /// this severity or higher: `low`, `medium` or `high`.
     #[arg(long, value_name = "SEVERITY", value_parser = parse_severity)]
     fail_on: Option<Severity>,
+    /// With `--fail-on`: count only findings of this confidence or higher:
+    /// `low` (the default, every finding), `medium` or `high`. Quoted,
+    /// negated and documentation-style mentions are `low`.
+    #[arg(long, value_name = "CONFIDENCE", value_parser = parse_confidence, requires = "fail_on")]
+    min_confidence: Option<Confidence>,
     /// Exit with code 3 when any text could not be scanned (a file with no
     /// text, a limit reached, too many findings).
     #[arg(long)]
@@ -148,6 +153,15 @@ fn parse_severity(s: &str) -> Result<Severity, String> {
         "medium" => Ok(Severity::Medium),
         "high" => Ok(Severity::High),
         other => Err(format!("unknown severity `{other}` (expected low, medium or high)")),
+    }
+}
+
+fn parse_confidence(s: &str) -> Result<Confidence, String> {
+    match s {
+        "low" => Ok(Confidence::Low),
+        "medium" => Ok(Confidence::Medium),
+        "high" => Ok(Confidence::High),
+        other => Err(format!("unknown confidence `{other}` (expected low, medium or high)")),
     }
 }
 
@@ -390,8 +404,9 @@ fn breaks_policy(report: &Report, inv: &InvestigateArgs) -> bool {
         if inv.require_complete && found.coverage != Coverage::Complete {
             return true;
         }
+        let confidence = inv.min_confidence.unwrap_or(Confidence::Low);
         if let Some(threshold) = inv.fail_on
-            && found.findings.iter().any(|f| f.severity >= threshold)
+            && found.findings.iter().any(|f| f.severity >= threshold && f.confidence >= confidence)
         {
             return true;
         }

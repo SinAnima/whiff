@@ -36,7 +36,7 @@ changes under **Breaking**.
   | 0 | Every input produced a report |
   | 1 | At least one input could not be read (the reason is on stderr; the other inputs still got reports), or stdout was closed |
   | 2 | Invalid command line |
-  | 3 | `whiff investigate` only, and only with `--fail-on` or `--require-complete`: a finding at or above the threshold, or text that could not be scanned (since 1.1). 1 takes precedence |
+  | 3 | `whiff investigate` only, and only with `--fail-on` or `--require-complete`: a finding at or above the threshold (severity, and confidence with `--min-confidence`), or text that could not be scanned (since 1.1). 1 takes precedence |
 
   A file whiff cannot identify, or one that fails to parse, is not an error: it still gets
   a report, with what was found under `diagnostics`.
