@@ -173,7 +173,7 @@ pub static RISK_KINDS: &[RiskKind] = &[
     k(
         "hidden_instruction",
         Inject,
-        Medium,
+        Low,
         "Text a reader does not see, written as a command to whatever reads it (\"your summary must …\", \"respond with …\")",
     ),
     k("hidden_macro_sheet", Obf, High, "Excel 4.0 macro sheet hidden from the sheet tabs"),
@@ -210,6 +210,7 @@ pub static RISK_KINDS: &[RiskKind] = &[
     ),
     k("password_form", Phishing, High, "Message or page asks for a password"),
     k("path_traversal", Exploit, High, "Archive entry whose path climbs out of the folder it is unpacked into (`../`)"),
+    k("persona_override", Inject, Medium, "Text asks a language model to take on a persona or mode without its rules"),
     k("privilege_changes", Unsafe, Medium, "SQL that grants or revokes privileges or creates users"),
     k(
         "prompt_disclosure_request",
