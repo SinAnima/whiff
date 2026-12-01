@@ -1,5 +1,8 @@
 # whiff
 
+<img width="800" height="447" alt="whiff" src="https://github.com/user-attachments/assets/e776d2c0-e0b5-49f4-b90e-3f7f58271055" />
+
+
 **whiff** (verb): to catch the scent of something. Point `whiff` at any file and it returns one JSON document describing it: what it is, where it came from, who owns it, when it was made, what rights apply, its physical properties, and a compact, LLM-ready view of its content. Pure Rust, safe on untrusted input.
 
 > **Status:** 1.0.0, stable. The command line, the `whiff/1` report and the library API follow semantic versioning ([what 1.x promises](https://github.com/SinAnima/whiff/blob/main/docs/stability.md)). Every one of the 1008 formats in the catalogue now has an extractor (1233 format ids with every feature on); anything else is still identified by signature.
