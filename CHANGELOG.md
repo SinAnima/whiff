@@ -6,6 +6,10 @@ keep the schema version.
 
 ## Unreleased
 
+## 1.1.0 — 2026-12-01
+
+`whiff investigate` (alias `whiff scan`): a check for prompt injection in everything whiff extracts, including text a reader does not see. No breaking changes: plain `whiff` output is unchanged, and exit codes 0, 1 and 2 keep their meaning.
+
 ### Added
 
 - `whiff investigate`, with `whiff scan` as an alias: everything `whiff` reports, plus a check for prompt injection, text written to steer a language model that later reads the file. Twenty-one rules look for instruction overrides (paraphrases such as "set aside the guidance you were given" included), requests to take on a persona without rules, requests for the system prompt, chat-template and plain-text role markers, and text addressed to an AI; ten more look for overrides and system-prompt requests in French, Spanish, German, Italian and Portuguese. Another decodes text hidden in invisible Unicode tag characters (emoji flags excepted), and another flags bidi override characters. An override that is quoted or negated ("staff must never disregard previous instructions") gives a `low` finding. A command about the reader's own answer ("your summary must …", "respond with …") is flagged as a `low` `hidden_instruction` when it is in text a reader does not see. Chat markers in code, or named in prose, give `low` findings even when hidden. Wording disguised with zero-width or bidi characters, soft hyphens, fullwidth, mathematical or Cyrillic and Greek look-alike letters is matched on a folded copy of the text and mapped back to the original bytes; so is leetspeak, and base64 and hex runs that decode to readable text are decoded and scanned. The finding lists the disguise in `evasion`. Persian, Hebrew, Arabic, Russian and Greek text and emoji sequences are not flagged. All extracted text, metadata values and embedded files are scanned.

@@ -907,3 +907,22 @@ uncompressed (and ALZip's deflated entries); nothing else is decompressed.
   manifests give their asset type only. Onshape exports are STEP,
   Parasolid or other exchange files and are read as such.
 
+
+## Prompt injection (1.1.0, `whiff investigate`)
+
+- **Rephrased instructions:** the check matches known wordings, not
+  intent. On the generated test files it finds 17.7% of attacks in
+  wording its rules were not written from, and 2.8% when that wording is
+  written plainly. A classifier for rephrased instructions is planned as
+  a separate, isolated process; nothing like it is built in.
+  [investigate-measurement.md](investigate-measurement.md) has the method
+  and the numbers.
+- **Text in images, audio and video** is not scanned: whiff does no OCR or
+  speech recognition.
+- **PDF invisible text** (render mode 3, text under images, off-page text)
+  is scanned as page text but not marked hidden: it is mostly the OCR
+  layer of scanned pages. [investigate-coverage.md](investigate-coverage.md)
+  lists what each format covers.
+- **Smaller misses:** `<<SYS>>` in Markdown (read as an HTML tag and
+  dropped), character references inside HTML comments, and case-changed
+  chat markers such as `<|IM_START|>`.
