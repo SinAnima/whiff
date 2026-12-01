@@ -209,6 +209,15 @@ impl Context<'_> {
         self.text.push(role, text);
     }
 
+    /// [`Context::emit_text`], saying whether a reader of the file sees the
+    /// text: [`Visibility::Hidden`](crate::report::Visibility::Hidden) for text
+    /// the file stores but does not display (hidden runs, white-on-white,
+    /// collapsed elements), [`Visibility::Visible`](crate::report::Visibility::Visible)
+    /// for text it does. `whiff investigate` reports it with each finding.
+    pub fn emit_text_with(&mut self, role: TextRole, visibility: crate::report::Visibility, text: &str) {
+        self.text.push_with(role, visibility, text);
+    }
+
     /// Add a heading to `content.outline` and hand its text to the analyzers.
     /// The outline keeps the first [`MAX_OUTLINE`] headings.
     pub fn emit_heading(&mut self, level: u8, text: &str) {

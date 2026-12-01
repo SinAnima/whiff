@@ -98,8 +98,8 @@ expression: report
       "Quay Wall",
       "June",
       "Wall",
-      "Quay",
-      "Board meeting"
+      "Board meeting",
+      "Quay"
     ],
     "keyword_frequency": [
       [
@@ -129,7 +129,7 @@ expression: report
         "text": "Budget (draft)"
       }
     ],
-    "excerpt": "Board meeting, June 2024 Welcome everyone and introduce the plan. Four hundred metres of new berth on the east side. Mention the tender timeline. Not for distribution.",
+    "excerpt": "Board meeting, June 2024 Welcome everyone and introduce the plan. Four hundred metres of new berth on the east side. Mention the tender timeline.",
     "tags": [
       "Harbour Expansion Plan",
       "plan",

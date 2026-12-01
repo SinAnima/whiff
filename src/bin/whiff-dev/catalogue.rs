@@ -327,6 +327,11 @@ pub fn render_risks() -> String {
             "Operations that change or destroy state with broad privileges.",
         ),
         (RiskCategory::Provenance, "Provenance", "Where the content came from."),
+        (
+            RiskCategory::PromptInjection,
+            "Prompt injection",
+            "Text that tries to steer a language model reading the file. Reported only by `whiff investigate`.",
+        ),
     ];
     for (category, title, blurb) in categories {
         let mut kinds: Vec<_> = RISK_KINDS.iter().filter(|k| k.category == category).collect();

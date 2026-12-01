@@ -16,14 +16,14 @@
 //!
 //! Specification: ECMA-376 5th edition, Parts 1 and 2 (OPC); MS-OFFMACRO2.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
 use super::xml::{Ev, Flow, Tag, values, walk};
 use crate::plugin::{
     Cfb, Context, Cost, DateField, ExtractError, Extractor, ExtractorMeta, FormatSpec, Map, Probe, Sniff, Source,
-    TextRole, Zip, ZipEntry, truncate_chars, zip_names,
+    TextRole, Visibility, Zip, ZipEntry, truncate_chars, zip_names,
 };
 
 /// Extractor for OOXML documents.
@@ -692,8 +692,14 @@ impl Package {
         if !d.body.is_empty() {
             cx.emit_text(TextRole::Body, &d.body);
         }
+        if !d.hidden.is_empty() {
+            cx.emit_text_with(TextRole::Body, Visibility::Hidden, &d.hidden);
+        }
         let mut f = Map::new();
         f.insert("paragraphs".into(), json!(d.paragraphs));
+        if d.hidden_runs > 0 {
+            f.insert("hidden_runs".into(), json!(d.hidden_runs));
+        }
         for (k, v) in [("tables", d.tables), ("images", d.images), ("sections", d.sections)] {
             if v > 0 {
                 f.insert(k.into(), json!(v));
@@ -768,7 +774,8 @@ impl Package {
     fn excel(&self, src: &mut dyn Source, cx: &mut Context<'_>, main: &str, rels: &[Rel]) -> Result<(), ExtractError> {
         let by_id: BTreeMap<&str, &Rel> = rels.iter().map(|r| (r.id.as_str(), r)).collect();
         let mut sheets: Vec<Value> = Vec::new();
-        let mut paths: Vec<(String, String)> = Vec::new();
+        // (name, part, hidden?)
+        let mut paths: Vec<(String, String, bool)> = Vec::new();
         let mut defined = 0u64;
         let mut auto_open = Vec::new();
         if has_ext(main, "xml") {
@@ -783,7 +790,7 @@ impl Package {
                         let rel = by_id.get(rid);
                         let kind = rel.map_or("worksheet", |r| r.short());
                         if let Some(r) = rel {
-                            paths.push((name.clone(), resolve(main, &r.target)));
+                            paths.push((name.clone(), resolve(main, &r.target), state != "visible"));
                         }
                         if sheets.len() < MAX_LISTED {
                             let mut s = json!({ "name": name, "kind": kind });
@@ -835,21 +842,52 @@ impl Package {
         // Sheet contents: dimensions, cells, formulas.
         let mut details = Vec::new();
         let (mut cells, mut formulas) = (0u64, 0u64);
-        for (name, path) in paths.iter().take(MAX_PARTS) {
+        // Shared strings used in visible and in hidden sheets, and the inline
+        // strings of hidden sheets, so that text only a hidden sheet shows can
+        // be handed on as hidden. Collected only when a sheet is hidden.
+        let any_hidden = paths.iter().any(|p| p.2);
+        let (mut used_visible, mut used_hidden) = (BTreeSet::<u32>::new(), BTreeSet::<u32>::new());
+        let mut hidden_inline = String::new();
+        for (name, path, hidden) in paths.iter().take(MAX_PARTS) {
             if !has_ext(path, "xml") {
                 continue;
             }
             let Some(xml) = self.read(src, cx, path) else { continue };
             let (mut dim, mut c, mut fm, mut links) = (None, 0u64, 0u64, 0u64);
+            let (mut shared, mut in_v, mut in_inline) = (false, false, false);
             walk(&xml, cx, |ev| {
-                if let Ev::Open(t, _) = ev {
-                    match t.name.as_str() {
+                match ev {
+                    Ev::Open(t, empty) => match t.name.as_str() {
                         "dimension" => dim = t.attr("ref").map(str::to_string),
-                        "c" => c += 1,
+                        "c" => {
+                            c += 1;
+                            shared = t.attr("t") == Some("s");
+                        }
                         "f" => fm += 1,
                         "hyperlink" => links += 1,
+                        "v" => in_v = !empty,
+                        "is" => in_inline = !empty,
                         _ => {}
+                    },
+                    Ev::Close("v") => in_v = false,
+                    Ev::Close("is") => {
+                        in_inline = false;
+                        if *hidden {
+                            hidden_inline.push('\n');
+                        }
                     }
+                    Ev::Text(x) if any_hidden && in_v && shared => {
+                        let set = if *hidden { &mut used_hidden } else { &mut used_visible };
+                        if let Ok(i) = x.trim().parse::<u32>()
+                            && set.len() < (1 << 20)
+                        {
+                            set.insert(i);
+                        }
+                    }
+                    Ev::Text(x) if *hidden && in_inline && hidden_inline.len() < (1 << 20) => {
+                        hidden_inline.push_str(x);
+                    }
+                    _ => {}
                 }
                 Flow::Continue
             })?;
@@ -876,8 +914,9 @@ impl Package {
         }
         // Shared strings feed the secret / personal-data scan as data.
         let strings = rels.iter().find(|r| r.short() == "sharedStrings").map(|r| resolve(main, &r.target));
+        let mut hidden_buf = hidden_inline;
         if let Some(xml) = strings.and_then(|p| self.read(src, cx, &p)) {
-            let mut n = 0u64;
+            let mut n = 0u32;
             let mut buf = String::new();
             let mut cur = String::new();
             walk(&xml, cx, |ev| {
@@ -885,11 +924,13 @@ impl Package {
                     Ev::Open(t, _) if t.name == "si" => cur.clear(),
                     Ev::Text(s) => cur.push_str(s),
                     Ev::Close("si") => {
-                        n += 1;
-                        if buf.len() < (1 << 20) {
-                            buf.push_str(cur.trim());
-                            buf.push('\n');
+                        let only_hidden = used_hidden.contains(&n) && !used_visible.contains(&n);
+                        let out = if only_hidden { &mut hidden_buf } else { &mut buf };
+                        if out.len() < (1 << 20) {
+                            out.push_str(cur.trim());
+                            out.push('\n');
                         }
+                        n = n.saturating_add(1);
                     }
                     _ => {}
                 }
@@ -897,6 +938,9 @@ impl Package {
             })?;
             f.insert("shared_strings".into(), json!(n));
             cx.emit_text(TextRole::Data, &buf);
+        }
+        if !hidden_buf.trim().is_empty() {
+            cx.emit_text_with(TextRole::Data, Visibility::Hidden, &hidden_buf);
         }
         // Cell notes (`xl/commentsN.xml`) and threaded comments.
         let comment_parts: Vec<String> = self
@@ -1003,8 +1047,10 @@ impl Package {
                     json!({ "number": i + 1, "title": if title.is_empty() { Value::Null } else { json!(title) } }),
                 );
             }
+            // A hidden slide is skipped in the slide show.
+            let visibility = if s.hidden { Visibility::Hidden } else { Visibility::Unknown };
             if !s.body.trim().is_empty() {
-                cx.emit_text(TextRole::Body, &s.body);
+                cx.emit_text_with(TextRole::Body, visibility, &s.body);
             }
             let notes = self
                 .rels(src, cx, path)
@@ -1016,7 +1062,7 @@ impl Package {
                 // The notes page repeats the slide image and number; keep the body placeholder text.
                 if !n.notes.trim().is_empty() {
                     with_notes += 1;
-                    cx.emit_text(TextRole::Body, &n.notes);
+                    cx.emit_text_with(TextRole::Body, visibility, &n.notes);
                 }
             }
         }
@@ -1366,10 +1412,20 @@ struct WordScan {
     style: Option<String>,
     outline: Option<u8>,
     in_t: bool,
+    /// The current `w:t` / `w:delText` is not shown: a hidden run or deleted text.
+    t_hidden: bool,
+    in_run: bool,
+    in_run_props: bool,
+    /// The current run is formatted hidden (`w:vanish`).
+    run_hidden: bool,
+    hidden_runs: u64,
     in_instr: bool,
     instr: String,
     in_del: usize,
     body: String,
+    /// Hidden and deleted text of the current paragraph, and of the document.
+    hidden_par: String,
+    hidden: String,
     headings: Vec<(u8, String)>,
     paragraphs: u64,
     tables: u64,
@@ -1389,6 +1445,11 @@ impl WordScan {
             Ev::Open(t, empty) => self.open(t, *empty),
             Ev::Close(name) => match *name {
                 "t" | "delText" => self.in_t = false,
+                "r" => {
+                    self.in_run = false;
+                    self.run_hidden = false;
+                }
+                "rPr" => self.in_run_props = false,
                 "instrText" => {
                     self.in_instr = false;
                     let instr = std::mem::take(&mut self.instr);
@@ -1401,7 +1462,11 @@ impl WordScan {
             Ev::Text(s) => {
                 if self.in_instr {
                     self.instr.push_str(s);
-                } else if self.in_t && self.in_del == 0 && self.par.len() < 64 * 1024 {
+                } else if self.in_t && self.t_hidden {
+                    if self.hidden_par.len() < 64 * 1024 {
+                        self.hidden_par.push_str(s);
+                    }
+                } else if self.in_t && self.par.len() < 64 * 1024 {
                     self.par.push_str(s);
                 }
             }
@@ -1413,12 +1478,27 @@ impl WordScan {
             "p" if !empty => {
                 self.in_par = true;
                 self.par.clear();
+                self.hidden_par.clear();
                 self.style = None;
                 self.outline = None;
             }
             "pStyle" => self.style = t.attr("val").map(str::to_string),
             "outlineLvl" => self.outline = t.attr("val").and_then(|v| v.parse::<u8>().ok()).map(|v| (v + 1).min(9)),
-            "t" if !empty => self.in_t = true,
+            "t" | "delText" if !empty => {
+                self.in_t = true;
+                self.t_hidden = t.name == "delText" || self.in_del > 0 || self.run_hidden;
+            }
+            "r" if !empty => {
+                self.in_run = true;
+                self.run_hidden = false;
+            }
+            // Run properties only: `w:vanish` in a paragraph's own `w:rPr`
+            // (inside `w:pPr`) hides just the paragraph mark.
+            "rPr" if !empty && self.in_run => self.in_run_props = true,
+            "vanish" if self.in_run_props => {
+                self.run_hidden = !matches!(t.attr("val"), Some("0" | "false" | "off"));
+                self.hidden_runs += u64::from(self.run_hidden);
+            }
             "tab" if self.in_par => self.par.push('\t'),
             "br" | "cr" if self.in_par => self.par.push('\n'),
             "tbl" => self.tables += 1,
@@ -1473,6 +1553,11 @@ impl WordScan {
         }
         self.in_par = false;
         self.paragraphs += 1;
+        let hidden = crate::plugin::squash_whitespace(&self.hidden_par);
+        if !hidden.is_empty() && self.hidden.len() < (16 << 20) {
+            self.hidden.push_str(&hidden);
+            self.hidden.push('\n');
+        }
         let text = crate::plugin::squash_whitespace(&self.par);
         if text.is_empty() {
             return;

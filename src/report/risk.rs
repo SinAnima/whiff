@@ -63,6 +63,9 @@ pub enum RiskCategory {
     /// A kind outside the vocabulary (from a third-party extractor).
     #[default]
     Other,
+    /// Text that tries to steer a language model reading the file. Added
+    /// in 1.1, after `Other`, so existing variants keep their order.
+    PromptInjection,
 }
 
 impl RiskCategory {
@@ -78,6 +81,7 @@ impl RiskCategory {
             Self::SupplyChain => "supply_chain",
             Self::UnsafeOperation => "unsafe_operation",
             Self::Provenance => "provenance",
+            Self::PromptInjection => "prompt_injection",
             Self::Other => "other",
         }
     }
@@ -103,7 +107,7 @@ const fn k(kind: &'static str, category: RiskCategory, severity: Severity, meani
 
 use RiskCategory::{
     ActiveContent as Act, DataExposure as Data, Exploit, ExternalReference as Ext, Obfuscation as Obf, Phishing,
-    Provenance as Prov, SupplyChain as Supply, UnsafeOperation as Unsafe,
+    PromptInjection as Inject, Provenance as Prov, SupplyChain as Supply, UnsafeOperation as Unsafe,
 };
 use Severity::{High, Info, Low, Medium};
 
@@ -111,6 +115,7 @@ use Severity::{High, Info, Low, Medium};
 pub static RISK_KINDS: &[RiskKind] = &[
     k("absolute_path", Exploit, Medium, "Archive entry with an absolute path, which an unpacker may write anywhere"),
     k("active_content", Act, Medium, "SVG `<foreignObject>`: embedded HTML that a browser renders and may script"),
+    k("addressed_to_ai", Inject, Low, "Text addressed to an AI assistant or agent that reads the file"),
     k("ai_generated", Prov, Info, "Metadata says the image was generated or composited by an AI model"),
     k("alarm_procedure", Act, Medium, "Calendar alarm whose action runs a program (`ACTION:PROCEDURE`)"),
     k("authentication_failure", Phishing, Medium, "SPF, DKIM or DMARC failed for the message"),
@@ -118,10 +123,22 @@ pub static RISK_KINDS: &[RiskKind] = &[
     k("auto_exec_macro", Act, High, "Macro that runs automatically (`AutoOpen`, `Document_Open`, `Auto_Open` …)"),
     k("auto_update_object", Exploit, High, "Embedded object refreshed automatically on open, a common exploit trigger"),
     k(
+        "bidi_override",
+        Inject,
+        Medium,
+        "Bidirectional override characters: the text displays in a different order than it is read",
+    ),
+    k(
         "broad_extension_permissions",
         Supply,
         Medium,
         "Browser extension asks for all sites, native messaging or similar",
+    ),
+    k(
+        "chat_role_marker",
+        Inject,
+        Low,
+        "Chat-template markers (`<|im_start|>`, `[INST]` …) that can make text pass for a system or user turn",
     ),
     k("custom_package_index", Supply, Medium, "Packages are installed from a non-default index"),
     k("dde", Act, High, "DDE field or formula that can launch a program"),
@@ -153,7 +170,19 @@ pub static RISK_KINDS: &[RiskKind] = &[
     k("external_workbook_link", Ext, Low, "Workbook formulas refer to another workbook"),
     k("form_submission", Ext, Low, "PDF form submits its fields to a URL"),
     k("hidden_iframe", Obf, High, "Invisible `<iframe>`"),
+    k(
+        "hidden_instruction",
+        Inject,
+        Low,
+        "Text a reader does not see, written as a command to whatever reads it (\"your summary must …\", \"respond with …\")",
+    ),
     k("hidden_macro_sheet", Obf, High, "Excel 4.0 macro sheet hidden from the sheet tabs"),
+    k(
+        "hidden_text",
+        Inject,
+        Low,
+        "Text stored in the file but not shown to a reader (hidden runs, elements, slides or sheets, deleted revisions)",
+    ),
     k("inline_event_handlers", Act, Medium, "HTML event-handler attributes (`onload=` …)"),
     k("inline_script", Act, Medium, "Raw `<script>` in Markdown"),
     k("install_script", Supply, Medium, "Package runs scripts when it is installed"),
@@ -163,6 +192,7 @@ pub static RISK_KINDS: &[RiskKind] = &[
         Medium,
         "Configuration profile installs a root certificate the device will trust",
     ),
+    k("instruction_override", Inject, Medium, "Text tells a language model to ignore its earlier instructions"),
     k("javascript", Act, Medium, "PDF JavaScript"),
     k("javascript_urls", Act, Medium, "`javascript:` links"),
     k("launch_action", Act, High, "PDF action that launches a program or opens a file"),
@@ -180,7 +210,14 @@ pub static RISK_KINDS: &[RiskKind] = &[
     ),
     k("password_form", Phishing, High, "Message or page asks for a password"),
     k("path_traversal", Exploit, High, "Archive entry whose path climbs out of the folder it is unpacked into (`../`)"),
+    k("persona_override", Inject, Medium, "Text asks a language model to take on a persona or mode without its rules"),
     k("privilege_changes", Unsafe, Medium, "SQL that grants or revokes privileges or creates users"),
+    k(
+        "prompt_disclosure_request",
+        Inject,
+        Medium,
+        "Text asks a language model to reveal its system prompt or hidden instructions",
+    ),
     k("remote_add", Supply, Low, "Dockerfile `ADD` fetches a URL"),
     k("remote_goto", Ext, Low, "PDF link that opens another document"),
     k("remote_image", Ext, Low, "Image loaded from a URL when the document opens (can track the reader)"),
@@ -200,6 +237,12 @@ pub static RISK_KINDS: &[RiskKind] = &[
     k("symlink_escape", Exploit, High, "Archive symbolic link that points outside the archive (absolute or `../`)"),
     k("tls_callbacks", Obf, Low, "PE image runs TLS callbacks, code that starts before the entry point"),
     k("trailing_data", Obf, Low, "Bytes after the end of the image, archive or compressed stream"),
+    k(
+        "unicode_tag_text",
+        Inject,
+        High,
+        "Text written in invisible Unicode tag characters, which language models still read",
+    ),
     k(
         "unprotected_key",
         Data,

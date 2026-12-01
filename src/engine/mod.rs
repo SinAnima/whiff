@@ -442,6 +442,28 @@ impl EngineBuilder {
         self
     }
 
+    /// Run these checks and add an `investigation` section to each report
+    /// (default: none).
+    ///
+    /// ```
+    /// use whiff::Engine;
+    /// use whiff::report::{Check, ScanStatus};
+    ///
+    /// let engine = Engine::builder().investigate([Check::PromptInjection]).build();
+    /// let r = engine.extract_bytes(Some("tide.txt"), b"High water at 06:12, low water at 12:30.".to_vec());
+    /// assert_eq!(r.investigation.unwrap().status, ScanStatus::NoFindings);
+    ///
+    /// // Without checks there is no section.
+    /// assert!(Engine::new().extract_bytes(Some("tide.txt"), b"High water.".to_vec()).investigation.is_none());
+    /// ```
+    #[must_use]
+    pub fn investigate(mut self, checks: impl IntoIterator<Item = crate::report::Check>) -> Self {
+        self.options.investigate = checks.into_iter().collect();
+        self.options.investigate.sort_unstable();
+        self.options.investigate.dedup();
+        self
+    }
+
     /// Use exactly this registry instead of [`Registry::builtin`].
     #[must_use]
     pub fn registry(mut self, registry: Registry) -> Self {

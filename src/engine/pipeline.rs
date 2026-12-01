@@ -383,7 +383,7 @@ fn extract_children(engine: &Engine, report: &mut Report, children: Vec<PendingC
 }
 
 fn run_analyzers(engine: &Engine, report: &mut Report, text: &TextStore, budget: &Budget) {
-    for analyzer in engine.registry.analyzers() {
+    for analyzer in engine.registry.analyzers().filter(|a| a.enabled(&engine.options)) {
         // `only` selects extractors; analyzers are skipped only explicitly.
         if engine.options.skip.iter().any(|s| analyzer.id() == s || analyzer.id().starts_with(&format!("{s}."))) {
             continue;

@@ -3,7 +3,8 @@
 //! only those extractors are registered (a shard of the nightly job), with
 //! detection. Otherwise the whole engine (detection included) is fuzzed. The
 //! first input byte picks the file extension of one registered format so
-//! every extractor gets reached. Run via `whiff-dev fuzz`.
+//! every extractor gets reached. The `whiff investigate` checks are on.
+//! Run via `whiff-dev fuzz`.
 #![no_main]
 
 use std::sync::LazyLock;
@@ -18,7 +19,10 @@ static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
     // own `-timeout` should report it instead. Extractor deadlines stay on.
     let limits =
         Limits::default().max_read_bytes(16 << 20).file_timeout(None).extractor_timeout(Some(Duration::from_secs(2)));
-    let mut builder = Engine::builder().limits(limits).hashes(Hashes::NONE);
+    // The prompt-injection check reads every extracted string, so it is
+    // fuzzed along with each extractor.
+    let mut builder =
+        Engine::builder().limits(limits).hashes(Hashes::NONE).investigate(whiff::report::Check::ALL.iter().copied());
     if let Ok(id) = std::env::var("WHIFF_FUZZ_EXTRACTOR") {
         let registry = Registry::builtin().retain_extractors(|e| e == id);
         let format = registry
